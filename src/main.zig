@@ -1,0 +1,439 @@
+//! Command-line front end: panel probing, a system-status display, and a
+//! hardware-free benchmark of the render path.
+
+const std = @import("std");
+const eink = @import("eink");
+
+const Colour = eink.Colour;
+const draw = eink.draw;
+const sysinfo = eink.sysinfo;
+
+const usage =
+    \\inky - Zig driver for the Pimoroni Inky wHAT
+    \\
+    \\Usage: inky <command> [options]
+    \\
+    \\Commands:
+    \\  probe            Report bus availability and the detected panel
+    \\  status           Live system-status display (partial refresh loop)
+    \\  clear            Blank the panel with a full refresh
+    \\  bench            Benchmark the render path (no hardware needed)
+    \\
+    \\Options:
+    \\  --spi PATH       SPI device        (default /dev/spidev0.0)
+    \\  --i2c PATH       I2C bus           (default /dev/i2c-1)
+    \\  --interval MS    Status update period (default 1000)
+    \\  --count N        Stop after N updates; 0 means run forever (default 0)
+    \\  --full-every N   Full de-ghosting refresh every N updates (default 30)
+    \\  --controller C   Force ssd1675 or ssd1683 instead of probing the EEPROM
+    \\  --colour C       Force black, red or yellow (with --controller)
+    \\
+;
+
+const Args = struct {
+    cmd: []const u8 = "probe",
+    spi: []const u8 = "/dev/spidev0.0",
+    i2c: []const u8 = "/dev/i2c-1",
+    interval_ms: u64 = 1000,
+    count: u64 = 0,
+    full_every: u64 = 30,
+    controller: ?[]const u8 = null,
+    colour: []const u8 = "black",
+};
+
+fn parseArgs(argv: []const []const u8) !Args {
+    var a = Args{};
+    if (argv.len > 1) a.cmd = argv[1];
+
+    var i: usize = 2;
+    while (i < argv.len) : (i += 1) {
+        const arg = argv[i];
+        const next = if (i + 1 < argv.len) argv[i + 1] else null;
+        if (std.mem.eql(u8, arg, "--spi")) {
+            a.spi = next orelse return error.MissingValue;
+            i += 1;
+        } else if (std.mem.eql(u8, arg, "--i2c")) {
+            a.i2c = next orelse return error.MissingValue;
+            i += 1;
+        } else if (std.mem.eql(u8, arg, "--interval")) {
+            a.interval_ms = try std.fmt.parseInt(u64, next orelse return error.MissingValue, 10);
+            i += 1;
+        } else if (std.mem.eql(u8, arg, "--count")) {
+            a.count = try std.fmt.parseInt(u64, next orelse return error.MissingValue, 10);
+            i += 1;
+        } else if (std.mem.eql(u8, arg, "--full-every")) {
+            a.full_every = try std.fmt.parseInt(u64, next orelse return error.MissingValue, 10);
+            i += 1;
+        } else if (std.mem.eql(u8, arg, "--controller")) {
+            a.controller = next orelse return error.MissingValue;
+            i += 1;
+        } else if (std.mem.eql(u8, arg, "--colour") or std.mem.eql(u8, arg, "--color")) {
+            a.colour = next orelse return error.MissingValue;
+            i += 1;
+        } else {
+            std.debug.print("unknown option: {s}\n", .{arg});
+            return error.UnknownOption;
+        }
+    }
+    return a;
+}
+
+fn buildOptions(a: Args) !eink.display.Options {
+    var opts = eink.display.Options{ .spi_path = a.spi, .i2c_path = a.i2c };
+    if (a.controller) |c| {
+        const ctrl: eink.eeprom.Controller = if (std.mem.eql(u8, c, "ssd1675"))
+            .ssd1675
+        else if (std.mem.eql(u8, c, "ssd1683"))
+            .ssd1683
+        else {
+            std.debug.print("unknown controller '{s}' (expected ssd1675 or ssd1683)\n", .{c});
+            return error.BadController;
+        };
+        const accent: eink.display.Accent = if (std.mem.eql(u8, a.colour, "red"))
+            .red
+        else if (std.mem.eql(u8, a.colour, "yellow"))
+            .yellow
+        else
+            .black_only;
+        opts.force = .{ .controller = ctrl, .accent = accent };
+    }
+    return opts;
+}
+
+pub fn main(init: std.process.Init) !void {
+    const gpa = init.gpa;
+
+    // Zig 0.16 hands the argument vector straight to main, so no allocation
+    // is needed to read it.
+    var argv_buf: [64][]const u8 = undefined;
+    var argc: usize = 0;
+    var it = init.minimal.args.iterate();
+    while (it.next()) |arg| {
+        if (argc >= argv_buf.len) break;
+        argv_buf[argc] = arg;
+        argc += 1;
+    }
+    const argv = argv_buf[0..argc];
+
+    const a = parseArgs(argv) catch {
+        std.debug.print("{s}", .{usage});
+        return;
+    };
+
+    if (std.mem.eql(u8, a.cmd, "bench")) return cmdBench(gpa);
+    if (std.mem.eql(u8, a.cmd, "probe")) return cmdProbe(a);
+    if (std.mem.eql(u8, a.cmd, "clear")) return cmdClear(gpa, a);
+    if (std.mem.eql(u8, a.cmd, "status")) return cmdStatus(gpa, a);
+
+    std.debug.print("{s}", .{usage});
+}
+
+// ---------------------------------------------------------------- probe
+
+fn exists(path: []const u8) bool {
+    const sys = eink.sys;
+    const fd = sys.open(path, sys.rdonly) catch return false;
+    sys.close(fd);
+    return true;
+}
+
+fn cmdProbe(a: Args) void {
+    std.debug.print("Buses\n", .{});
+    const spi_ok = exists(a.spi);
+    const i2c_ok = exists(a.i2c);
+    std.debug.print("  {s:<18} {s}\n", .{ a.spi, if (spi_ok) "present" else "MISSING" });
+    std.debug.print("  {s:<18} {s}\n", .{ a.i2c, if (i2c_ok) "present" else "MISSING" });
+
+    if (!spi_ok) {
+        std.debug.print(
+            \\
+            \\SPI is not enabled. Add 'dtparam=spi=on' to /boot/firmware/config.txt
+            \\and reboot, then re-run this command.
+            \\
+        , .{});
+    }
+    if (!i2c_ok) {
+        std.debug.print(
+            \\
+            \\I2C is not enabled, so the panel variant cannot be read from the
+            \\Inky EEPROM. Add 'dtparam=i2c_arm=on' to /boot/firmware/config.txt
+            \\and reboot, or pass --controller/--colour to skip detection.
+            \\
+        , .{});
+    }
+
+    std.debug.print("\nPanel\n", .{});
+    var raw: [eink.eeprom.RECORD_LEN]u8 = undefined;
+    const info = eink.eeprom.read(a.i2c, &raw) catch null;
+    if (info) |i| {
+        std.debug.print("  variant        {s} (#{d})\n", .{ i.variantName(), i.display_variant });
+        std.debug.print("  resolution     {d}x{d}\n", .{ i.width, i.height });
+        std.debug.print("  controller     {s}\n", .{@tagName(i.controller())});
+        std.debug.print("  pcb revision   {d}.{d}\n", .{ i.pcb_variant / 10, i.pcb_variant % 10 });
+        std.debug.print("  programmed     {s}\n", .{i.write_time});
+    } else {
+        std.debug.print("  no EEPROM response at 0x50 on {s}\n", .{a.i2c});
+    }
+}
+
+// ---------------------------------------------------------------- clear
+
+fn cmdClear(gpa: std.mem.Allocator, a: Args) !void {
+    const opts = try buildOptions(a);
+    var dev = try eink.Display.open(gpa, opts);
+    defer dev.deinit();
+
+    dev.fb.fill(.white);
+    dev.fb.markAllDirty();
+    const r = try dev.refreshFull();
+    try dev.sleep();
+    std.debug.print("cleared in {d} ms\n", .{r.elapsed_ns / std.time.ns_per_ms});
+}
+
+// ---------------------------------------------------------------- status
+
+const Metrics = struct {
+    host: []const u8,
+    uptime: []const u8,
+    cpu: f32,
+    mem_frac: f32,
+    mem_used: []const u8,
+    mem_total: []const u8,
+    disk_frac: f32,
+    disk_used: []const u8,
+    disk_total: []const u8,
+    temp: ?f32,
+    load: sysinfo.Load,
+};
+
+fn bar(fb: *eink.Framebuffer, x: i32, y: i32, w: i32, h: i32, frac: f32) void {
+    draw.rect(fb, x, y, w, h, .black);
+    const inner = w - 4;
+    const filled_f = @as(f32, @floatFromInt(inner)) * std.math.clamp(frac, 0, 1);
+    const filled: i32 = @intFromFloat(@round(filled_f));
+    fb.fillRect(x + 2, y + 2, filled, h - 4, .black);
+    // Clearing the remainder matters: without it the bar could only ever grow.
+    fb.fillRect(x + 2 + filled, y + 2, inner - filled, h - 4, .white);
+}
+
+fn drawRow(
+    fb: *eink.Framebuffer,
+    y: i32,
+    label: []const u8,
+    frac: f32,
+    detail: []const u8,
+) void {
+    _ = draw.text(fb, 8, y + 1, label, .black);
+    bar(fb, 72, y, 200, 18, frac);
+    // Pad to a fixed width so shrinking text cannot leave stale pixels behind.
+    var buf: [24]u8 = undefined;
+    const padded = std.fmt.bufPrint(&buf, "{s: <12}", .{detail}) catch detail;
+    _ = draw.text(fb, 284, y + 1, padded, .black);
+}
+
+fn renderStatus(fb: *eink.Framebuffer, m: Metrics) void {
+    // Title bar.
+    fb.fillRect(0, 0, fb.width, 24, .black);
+    _ = draw.text(fb, 6, 4, m.host, .white);
+    const up_x = @as(i32, @intCast(fb.width)) - draw.textWidth(m.uptime) - 6;
+    _ = draw.text(fb, up_x, 4, m.uptime, .white);
+
+    var buf: [32]u8 = undefined;
+
+    const cpu_pct = std.fmt.bufPrint(&buf, "{d:>3.0}%", .{m.cpu * 100}) catch "?";
+    drawRow(fb, 40, "CPU", m.cpu, cpu_pct);
+
+    var mbuf: [32]u8 = undefined;
+    const mem_txt = std.fmt.bufPrint(&mbuf, "{s}/{s}", .{ m.mem_used, m.mem_total }) catch "?";
+    drawRow(fb, 76, "MEM", m.mem_frac, mem_txt);
+
+    var dbuf: [32]u8 = undefined;
+    const disk_txt = std.fmt.bufPrint(&dbuf, "{s}/{s}", .{ m.disk_used, m.disk_total }) catch "?";
+    drawRow(fb, 112, "DISK", m.disk_frac, disk_txt);
+
+    draw.hLine(fb, 8, 148, @as(i32, @intCast(fb.width)) - 16, .black);
+
+    var tbuf: [40]u8 = undefined;
+    const temp_txt = if (m.temp) |t|
+        std.fmt.bufPrint(&tbuf, "TEMP  {d:.1} C   ", .{t}) catch "?"
+    else
+        "TEMP  n/a      ";
+    _ = draw.text(fb, 8, 162, temp_txt, .black);
+
+    var lbuf: [64]u8 = undefined;
+    const load_txt = std.fmt.bufPrint(&lbuf, "LOAD  {d:.2} {d:.2} {d:.2}   ", .{
+        m.load.one, m.load.five, m.load.fifteen,
+    }) catch "?";
+    _ = draw.text(fb, 8, 186, load_txt, .black);
+}
+
+fn drawFooter(fb: *eink.Framebuffer, stats: eink.present.Stats) void {
+    var buf: [64]u8 = undefined;
+    const txt = std.fmt.bufPrint(&buf, "{d} paints  {d:.2} fps  {d}B     ", .{
+        stats.painted,
+        stats.panelFps(),
+        stats.bytes_sent,
+    }) catch "";
+    _ = draw.text(fb, 8, @as(i32, @intCast(fb.height)) - 20, txt, .black);
+}
+
+fn cmdStatus(gpa: std.mem.Allocator, a: Args) !void {
+    const opts = try buildOptions(a);
+    var dev = try eink.Display.open(gpa, opts);
+    defer dev.deinit();
+
+    std.debug.print("panel: {s} {d}x{d} accent={s}\n", .{
+        @tagName(dev.variant.controller),
+        dev.variant.width,
+        dev.variant.height,
+        @tagName(dev.variant.accent),
+    });
+
+    var pres = try eink.Presenter.init(gpa, &dev);
+    defer pres.deinit();
+
+    var cpu = sysinfo.CpuSampler{};
+    _ = cpu.sample(); // prime the delta
+
+    var host_buf: [64]u8 = undefined;
+    var up_buf: [32]u8 = undefined;
+    var mu_buf: [16]u8 = undefined;
+    var mt_buf: [16]u8 = undefined;
+    var du_buf: [16]u8 = undefined;
+    var dt_buf: [16]u8 = undefined;
+
+    // First frame goes out as a full refresh so the panel starts from a known,
+    // ghost-free state.
+    renderStatus(&pres.canvas, collect(
+        &cpu,
+        &host_buf,
+        &up_buf,
+        &mu_buf,
+        &mt_buf,
+        &du_buf,
+        &dt_buf,
+    ));
+    pres.prime();
+    _ = try dev.refreshFull();
+
+    try pres.start();
+
+    var n: u64 = 0;
+    while (a.count == 0 or n < a.count) : (n += 1) {
+        eink.sys.sleepNs(a.interval_ms * std.time.ns_per_ms);
+
+        const m = collect(&cpu, &host_buf, &up_buf, &mu_buf, &mt_buf, &du_buf, &dt_buf);
+        renderStatus(&pres.canvas, m);
+        drawFooter(&pres.canvas, pres.snapshot());
+
+        if (a.full_every > 0 and n > 0 and n % a.full_every == 0) {
+            pres.canvas.markAllDirty();
+            pres.requestFull();
+        }
+        try pres.present();
+
+        const s = pres.snapshot();
+        std.debug.print(
+            "frame {d:>4}  presented={d} painted={d} coalesced={d} empty={d} last={d}ms regions={d}\n",
+            .{ n, s.presented, s.painted, s.coalesced, s.empty, s.last_flush_ns / std.time.ns_per_ms, s.regions_total },
+        );
+    }
+
+    pres.waitIdle();
+    pres.stop();
+    try dev.sleep();
+}
+
+fn collect(
+    cpu: *sysinfo.CpuSampler,
+    host_buf: []u8,
+    up_buf: []u8,
+    mu_buf: []u8,
+    mt_buf: []u8,
+    du_buf: []u8,
+    dt_buf: []u8,
+) Metrics {
+    const mem = sysinfo.memory();
+    const used_kb = mem.total_kb -| mem.available_kb;
+    const mem_frac: f32 = if (mem.total_kb == 0)
+        0
+    else
+        @as(f32, @floatFromInt(used_kb)) / @as(f32, @floatFromInt(mem.total_kb));
+
+    const d = sysinfo.disk("/");
+    const d_used = d.total_bytes -| d.free_bytes;
+    const disk_frac: f32 = if (d.total_bytes == 0)
+        0
+    else
+        @as(f32, @floatFromInt(d_used)) / @as(f32, @floatFromInt(d.total_bytes));
+
+    return .{
+        .host = sysinfo.hostname(host_buf),
+        .uptime = sysinfo.formatUptime(up_buf, sysinfo.uptimeSecs()),
+        .cpu = cpu.sample(),
+        .mem_frac = mem_frac,
+        .mem_used = sysinfo.humanBytes(mu_buf, used_kb * 1024),
+        .mem_total = sysinfo.humanBytes(mt_buf, mem.total_kb * 1024),
+        .disk_frac = disk_frac,
+        .disk_used = sysinfo.humanBytes(du_buf, d_used),
+        .disk_total = sysinfo.humanBytes(dt_buf, d.total_bytes),
+        .temp = sysinfo.cpuTempC(),
+        .load = sysinfo.loadAvg(),
+    };
+}
+
+// ---------------------------------------------------------------- bench
+
+/// Exercises everything up to the SPI write: drawing, dirty tracking and
+/// region coalescing. Runs without a panel attached.
+fn cmdBench(gpa: std.mem.Allocator) !void {
+    var fb = try eink.Framebuffer.init(gpa, 400, 300);
+    defer fb.deinit();
+    var rects: std.ArrayList(eink.Rect) = .empty;
+    defer rects.deinit(gpa);
+
+    var cpu = sysinfo.CpuSampler{};
+    var host_buf: [64]u8 = undefined;
+    var up_buf: [32]u8 = undefined;
+    var b1: [16]u8 = undefined;
+    var b2: [16]u8 = undefined;
+    var b3: [16]u8 = undefined;
+    var b4: [16]u8 = undefined;
+
+    const frames = 600;
+    const t0 = eink.sys.monotonicNs();
+    var total_bytes: usize = 0;
+    var total_regions: usize = 0;
+
+    var i: usize = 0;
+    while (i < frames) : (i += 1) {
+        var m = collect(&cpu, &host_buf, &up_buf, &b1, &b2, &b3, &b4);
+        // Sweep the bars so every frame genuinely changes something.
+        m.cpu = @as(f32, @floatFromInt(i % 100)) / 100.0;
+        renderStatus(&fb, m);
+
+        rects.clearRetainingCapacity();
+        _ = try fb.collectRegions(gpa, &rects);
+        for (rects.items) |r| total_bytes += r.byteCount();
+        total_regions += rects.items.len;
+        fb.clearDirty();
+    }
+
+    const elapsed = eink.sys.monotonicNs() - t0;
+    const per_frame = elapsed / frames;
+    std.debug.print(
+        \\render path benchmark ({d} frames, 400x300)
+        \\  total            {d:.1} ms
+        \\  per frame        {d:.3} ms  ({d:.0} fps ceiling)
+        \\  mean regions     {d:.1}
+        \\  mean dirty bytes {d:.0}  (full frame = 15000)
+        \\
+    , .{
+        frames,
+        @as(f64, @floatFromInt(elapsed)) / std.time.ns_per_ms,
+        @as(f64, @floatFromInt(per_frame)) / std.time.ns_per_ms,
+        @as(f64, @floatFromInt(std.time.ns_per_s)) / @as(f64, @floatFromInt(per_frame)),
+        @as(f64, @floatFromInt(total_regions)) / frames,
+        @as(f64, @floatFromInt(total_bytes)) / frames,
+    });
+}
