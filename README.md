@@ -20,13 +20,17 @@ Measured on that panel:
 
 | Operation | Time |
 |---|---|
-| Full refresh (vendor waveform) | 6890 ms |
-| Partial refresh (fast mono waveform) | ~590 ms |
+| Full refresh (vendor waveform, whole panel) | 6890 ms |
+| Partial refresh (differential waveform) | ~470-860 ms |
+| Quality refresh (vendor waveform, banded gate scan) | 5090 ms |
 
-That is **11.7x faster** per update, or ~1.7 fps sustained against 0.15 fps.
+Partial updates run roughly **8-14x faster** than a full refresh, or about
+1.2-2 fps sustained against 0.15 fps.
 
-Ghosting accumulates on the fast waveform, so `--full-every N` schedules a
-periodic full refresh to clear it (default: every 30 updates).
+The differential waveform leaves unchanged pixels undriven, so residue builds
+up far more slowly than a naive partial refresh -- but it still builds.
+`--full-every N` schedules a periodic full refresh to clear it (default: every
+30 updates).
 
 ### Enabling the buses
 
@@ -67,8 +71,8 @@ It is not reachable, and no driver can make it so. On this hardware:
 
 - A full refresh on this panel measures **6890 ms**. Pimoroni rate-limit the
   colour variants to roughly one update per 180 s for panel longevity.
-- The cut-down mono waveform gets a partial update down to **~590 ms**, which
-  is about 1.7 fps and close to what the ink itself allows.
+- The differential waveform gets a partial update down to **~470-860 ms**,
+  which is 1.2-2 fps and close to what the ink itself allows.
 - On the SSD1675 at 488 kHz, two full 15,000-byte RAM buffers take **~0.49 s
   just to shift**, before any ink moves. Dirty-region flushing removes almost
   all of that.
