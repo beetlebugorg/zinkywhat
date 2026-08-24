@@ -7,7 +7,7 @@ pub const version = "0.1.0";
 
 pub const framebuffer = @import("framebuffer.zig");
 pub const Framebuffer = framebuffer.Framebuffer;
-pub const Colour = framebuffer.Colour;
+pub const Color = framebuffer.Color;
 pub const Rect = framebuffer.Rect;
 
 pub const sysinfo = @import("sysinfo.zig");

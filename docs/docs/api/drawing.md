@@ -26,7 +26,7 @@ there before, so old letters stay on screen and new ones land on top. Padding a
 string with spaces does not help — a space has no ink, so it draws nothing at
 all.
 
-`textOpaque` costs nothing extra. Background that was already the right colour
+`textOpaque` costs nothing extra. Background that was already the right color
 is not a change, so it does not get sent.
 
 Use `text` when you deliberately want to overlay something onto a picture.
@@ -39,7 +39,7 @@ Both return the x coordinate just past the last letter, so you can chain them.
 _ = draw.textScaled(&fb, x, y, "12:34", .black, .white, &font.large, 3);
 ```
 
-Scales by whole pixels. On a two-colour panel there is nothing to smooth, so
+Scales by whole pixels. On a two-color panel there is nothing to smooth, so
 blocky edges are the correct result and stay sharp.
 
 ### Measuring
@@ -93,5 +93,5 @@ pub const Font = struct {
 };
 ```
 
-To add your own, rasterise a PSF console font into the same layout: `height`
+To add your own, rasterize a PSF console font into the same layout: `height`
 rows per glyph, `stride` bytes per row, most significant bit leftmost.

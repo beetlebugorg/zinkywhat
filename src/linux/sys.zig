@@ -1,6 +1,6 @@
 //! Thin syscall helpers. The driver talks to character devices and procfs
 //! directly, so it deliberately bypasses `std.Io` and its allocator/context
-//! plumbing in favour of raw file descriptors.
+//! plumbing in favor of raw file descriptors.
 
 const std = @import("std");
 const linux = std.os.linux;

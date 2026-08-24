@@ -1,8 +1,8 @@
 //! Getting pictures onto the panel, and the panel's contents back out.
 //!
-//! Loading covers PNG and the Netpbm formats (P5 greyscale, P6 colour), which
+//! Loading covers PNG and the Netpbm formats (P5 grayscale, P6 color), which
 //! between them cover anything ImageMagick or a screenshot tool will produce.
-//! Everything is scaled, then reduced to the two or three colours the panel can
+//! Everything is scaled, then reduced to the two or three colors the panel can
 //! actually show.
 
 const std = @import("std");
@@ -11,7 +11,7 @@ const fbuf = @import("framebuffer.zig");
 const sys = @import("linux/sys.zig");
 
 const Framebuffer = fbuf.Framebuffer;
-const Colour = fbuf.Colour;
+const Color = fbuf.Color;
 
 pub const Error = error{
     UnknownFormat,
@@ -40,9 +40,9 @@ pub fn decode(allocator: std.mem.Allocator, bytes: []const u8) !png.Image {
     return Error.UnknownFormat;
 }
 
-/// P5 (greyscale) and P6 (RGB), binary, 8 bits per sample.
+/// P5 (grayscale) and P6 (RGB), binary, 8 bits per sample.
 fn decodeNetpbm(allocator: std.mem.Allocator, bytes: []const u8) !png.Image {
-    const colour = bytes[1] == '6';
+    const color = bytes[1] == '6';
     var pos: usize = 2;
 
     var fields: [3]u32 = undefined;
@@ -67,7 +67,7 @@ fn decodeNetpbm(allocator: std.mem.Allocator, bytes: []const u8) !png.Image {
     if (fields[2] != 255) return Error.BadNetpbm;
     if (width == 0 or height == 0) return Error.BadNetpbm;
 
-    const channels: usize = if (colour) 3 else 1;
+    const channels: usize = if (color) 3 else 1;
     const need = @as(usize, width) * height * channels;
     if (pos + need > bytes.len) return Error.BadNetpbm;
 
@@ -78,7 +78,7 @@ fn decodeNetpbm(allocator: std.mem.Allocator, bytes: []const u8) !png.Image {
     while (i < @as(usize, width) * height) : (i += 1) {
         const src = bytes[pos + i * channels ..];
         const o = i * 4;
-        if (colour) {
+        if (color) {
             pixels[o] = src[0];
             pixels[o + 1] = src[1];
             pixels[o + 2] = src[2];
@@ -102,12 +102,12 @@ pub const Fit = enum {
     contain,
     /// Smallest size that covers the target, proportions kept, edges cropped.
     cover,
-    /// No scaling; crop or centre as needed.
+    /// No scaling; crop or center as needed.
     none,
 };
 
 pub const Dither = enum {
-    /// Nearest colour, no error spreading. Hard edges, posterised look.
+    /// Nearest color, no error spreading. Hard edges, posterised look.
     none,
     /// Floyd-Steinberg. The usual choice for photographs.
     floyd_steinberg,
@@ -124,7 +124,7 @@ pub const DrawOptions = struct {
     height: ?u16 = null,
     fit: Fit = .contain,
     dither: Dither = .floyd_steinberg,
-    /// Include the accent colour in the palette. Ignored on mono panels.
+    /// Include the accent color in the palette. Ignored on mono panels.
     use_accent: bool = false,
     /// Which accent the panel has, as an RGB triple.
     accent_rgb: [3]f32 = .{ 255, 0, 0 },
@@ -132,14 +132,14 @@ pub const DrawOptions = struct {
 
 const Palette = struct {
     entries: [3][3]f32,
-    colours: [3]Colour,
+    colors: [3]Color,
     len: usize,
 };
 
 fn buildPalette(opts: DrawOptions) Palette {
     var p = Palette{
         .entries = .{ .{ 255, 255, 255 }, .{ 0, 0, 0 }, .{ 0, 0, 0 } },
-        .colours = .{ .white, .black, .accent },
+        .colors = .{ .white, .black, .accent },
         .len = 2,
     };
     if (opts.use_accent) {
@@ -195,7 +195,7 @@ fn sampleBox(img: *const png.Image, sx0: f32, sy0: f32, sx1: f32, sy1: f32) [3]f
     return .{ r / n, g / n, b / n };
 }
 
-/// Scales `img` into the framebuffer and reduces it to the panel's colours.
+/// Scales `img` into the framebuffer and reduces it to the panel's colors.
 pub fn draw(
     allocator: std.mem.Allocator,
     fb: *Framebuffer,
@@ -258,7 +258,7 @@ pub fn draw(
             fb.setPixel(
                 off_x + @as(i32, @intCast(dx)),
                 off_y + @as(i32, @intCast(dy)),
-                pal.colours[pick],
+                pal.colors[pick],
             );
 
             if (opts.dither == .none) continue;
@@ -392,7 +392,7 @@ test "netpbm comments are skipped" {
     try testing.expectEqual(@as(u8, 255), img.at(1, 0)[0]);
 }
 
-test "a grey image dithers to a mix of both colours" {
+test "a gray image dithers to a mix of both colors" {
     const gpa = testing.allocator;
     var src = try gpa.alloc(u8, 16 * 16 * 4);
     for (0..16 * 16) |i| {
@@ -418,7 +418,7 @@ test "a grey image dithers to a mix of both colours" {
             .accent => {},
         }
     };
-    // Mid grey should land near an even split, and must use both.
+    // Mid gray should land near an even split, and must use both.
     try testing.expect(black > 40 and white > 40);
 }
 

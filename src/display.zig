@@ -46,7 +46,7 @@ pub const Variant = struct {
 /// Display Update Control 2 (R22h) payloads, taken from the SSD1675 and
 /// SSD1683 datasheets.
 ///
-/// On the SSD1683 the byte selects the colour mode *and* whether temperature
+/// On the SSD1683 the byte selects the color mode *and* whether temperature
 /// and the LUT are reloaded. The first update after a reset must reload them;
 /// later updates can skip straight to the display stage, which is where the
 /// per-frame saving comes from.
@@ -58,19 +58,19 @@ pub const Tuning = struct {
     /// Enable clock, enable analog, display, disable analog, disable OSC.
     update_control_1675: u8 = 0xC7,
 
-    /// Load temperature + LUT, then display, in 3-colour mode.
-    full_control_1683_colour: u8 = 0xF7,
+    /// Load temperature + LUT, then display, in 3-color mode.
+    full_control_1683_color: u8 = 0xF7,
     /// Load temperature + LUT, then display, in black/white mode.
     full_control_1683_mono: u8 = 0xFF,
-    /// Display only, reusing the already-loaded LUT (3-colour).
-    fast_control_1683_colour: u8 = 0xC7,
+    /// Display only, reusing the already-loaded LUT (3-color).
+    fast_control_1683_color: u8 = 0xC7,
     /// Display only, reusing the already-loaded LUT (black/white).
     fast_control_1683_mono: u8 = 0xCF,
 
     /// Upper bound on how long a waveform may run before we call it stuck.
     busy_timeout_ms: u64 = 30_000,
     /// Use the cut-down mono waveform for SSD1675 partial flushes. Ignored on
-    /// panels with an accent colour, which have no fast waveform at all.
+    /// panels with an accent color, which have no fast waveform at all.
     use_fast_mono_lut: bool = true,
     /// Use the RED plane as a previous-frame shadow so the controller drives
     /// only pixels that actually changed. SSD1675 mono panels only.
@@ -161,7 +161,7 @@ pub const Display = struct {
                 .controller = ctrl,
                 .width = i.width,
                 .height = i.height,
-                .accent = switch (i.colour) {
+                .accent = switch (i.color) {
                     .red, .red_yellow => .red,
                     .yellow => .yellow,
                     else => .black_only,
@@ -312,7 +312,7 @@ pub const Display = struct {
             .ssd1683 => {
                 const t = self.tuning;
                 const control: u8 = if (self.variant.hasAccent())
-                    (if (full) t.full_control_1683_colour else t.fast_control_1683_colour)
+                    (if (full) t.full_control_1683_color else t.fast_control_1683_color)
                 else
                     (if (full) t.full_control_1683_mono else t.fast_control_1683_mono);
                 try ssd1683.activate(&self.bus, control);
@@ -366,7 +366,7 @@ pub const Display = struct {
 
     /// Repaints the whole panel with the vendor waveform. Slow (seconds), but
     /// it is the only thing that fully clears ghosting, and the only supported
-    /// path on tri-colour panels.
+    /// path on tri-color panels.
     pub fn refreshFull(self: *Display) !FlushResult {
         const t0 = sys.monotonicNs();
         try self.analogOff();

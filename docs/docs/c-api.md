@@ -101,12 +101,12 @@ const char *zw_panel_name(const zw_display *d);
 ### Drawing
 
 ```c
-void zw_fill(zw_display *d, int colour);
-void zw_set_pixel(zw_display *d, int32_t x, int32_t y, int colour);
+void zw_fill(zw_display *d, int color);
+void zw_set_pixel(zw_display *d, int32_t x, int32_t y, int color);
 int  zw_get_pixel(const zw_display *d, uint16_t x, uint16_t y);
-void zw_fill_rect(zw_display *d, int32_t x, int32_t y, int32_t w, int32_t h, int colour);
-void zw_draw_rect(zw_display *d, int32_t x, int32_t y, int32_t w, int32_t h, int colour);
-void zw_draw_line(zw_display *d, int32_t x0, int32_t y0, int32_t x1, int32_t y1, int colour);
+void zw_fill_rect(zw_display *d, int32_t x, int32_t y, int32_t w, int32_t h, int color);
+void zw_draw_rect(zw_display *d, int32_t x, int32_t y, int32_t w, int32_t h, int color);
+void zw_draw_line(zw_display *d, int32_t x0, int32_t y0, int32_t x1, int32_t y1, int color);
 
 int32_t zw_draw_text(zw_display *d, int32_t x, int32_t y, const char *text,
                      int fg, int bg, int font);

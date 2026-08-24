@@ -200,18 +200,18 @@ Full reference: [C API](docs/docs/c-api.md).
 
 ## Supported displays
 
-| Panel | Colours | Controller |
+| Panel | Colors | Controller |
 |---|---|---|
 | Inky wHAT (original) | black, red, yellow | SSD1675 |
 | Inky wHAT (later revision) | black, red, yellow | SSD1683 |
 
 Both are 400×300 and both are detected automatically. The fastest refresh modes
-are available on black-and-white panels; colour panels use the manufacturer's
+are available on black-and-white panels; color panels use the manufacturer's
 waveform, which is slower by design.
 
 ## A note on speed
 
 E-paper moves real ink. No driver can make it move faster than physics allows,
-and a colour panel genuinely does need several seconds per update. What this
+and a color panel genuinely does need several seconds per update. What this
 driver does is stop wasting the time you have: it never redraws a pixel that did
 not change, and never repaints a row it does not have to.

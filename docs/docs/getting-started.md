@@ -93,7 +93,7 @@ Use `textOpaque` rather than `text` for anything that changes. `text` draws only
 the ink of each letter and leaves the background alone, so old text stays behind
 and new text lands on top of it. `textOpaque` paints the background too, which
 clears what was there. It costs nothing extra, because writing a pixel the same
-colour it already was does not mark anything as changed.
+color it already was does not mark anything as changed.
 
 ## Drawing at your own pace
 

@@ -10,7 +10,7 @@ const image = @import("image.zig");
 const png = @import("png.zig");
 
 const Framebuffer = fbuf.Framebuffer;
-pub const Colour = fbuf.Colour;
+pub const Color = fbuf.Color;
 pub const Font = font_mod.Font;
 
 pub const Point = struct { x: f32, y: f32 };
@@ -20,8 +20,8 @@ pub const TextBaseline = enum { top, middle, bottom };
 
 /// Everything `save` and `restore` carry.
 pub const State = struct {
-    fill_style: Colour = .black,
-    stroke_style: Colour = .black,
+    fill_style: Color = .black,
+    stroke_style: Color = .black,
     line_width: i32 = 1,
     font: *const Font = &font_mod.regular,
     font_scale: i32 = 1,
@@ -163,19 +163,19 @@ pub const Canvas = struct {
     }
 
     fn thickLine(self: *Canvas, a: Point, b: Point) void {
-        const colour = self.state.stroke_style;
+        const color = self.state.stroke_style;
         const w = @max(1, self.state.line_width);
         if (w == 1) {
-            draw.line(self.fb, r2i(a.x), r2i(a.y), r2i(b.x), r2i(b.y), colour);
+            draw.line(self.fb, r2i(a.x), r2i(a.y), r2i(b.x), r2i(b.y), color);
             return;
         }
-        // Offset copies along the normal. Good enough for the two colours a
+        // Offset copies along the normal. Good enough for the two colors a
         // panel has, where anti-aliasing is not an option anyway.
         const dx = b.x - a.x;
         const dy = b.y - a.y;
         const len = @sqrt(dx * dx + dy * dy);
         if (len == 0) {
-            self.fb.fillRect(r2i(a.x), r2i(a.y), w, w, colour);
+            self.fb.fillRect(r2i(a.x), r2i(a.y), w, w, color);
             return;
         }
         const nx = -dy / len;
@@ -189,7 +189,7 @@ pub const Canvas = struct {
                 r2i(a.y + ny * off),
                 r2i(b.x + nx * off),
                 r2i(b.y + ny * off),
-                colour,
+                color,
             );
         }
     }
@@ -290,7 +290,7 @@ pub const Canvas = struct {
 
     /// Draws text in `fill_style` on a background of `bg`. Painting the
     /// background is what lets a changing value overwrite the old one.
-    pub fn fillText(self: *Canvas, text: []const u8, x: f32, y: f32, bg: Colour) void {
+    pub fn fillText(self: *Canvas, text: []const u8, x: f32, y: f32, bg: Color) void {
         const s = self.state;
         const w = self.measureText(text);
         const h = @as(i32, s.font.height) * s.font_scale;
@@ -318,7 +318,7 @@ pub const Canvas = struct {
 
     // -------------------------------------------------------------- image
 
-    /// Scales an image into a rectangle and reduces it to the panel's colours.
+    /// Scales an image into a rectangle and reduces it to the panel's colors.
     pub fn drawImage(
         self: *Canvas,
         img: *const png.Image,
@@ -357,9 +357,9 @@ test "fill draws a closed rectangle path" {
     try c.rect(10, 10, 20, 20);
     try c.fill();
 
-    try testing.expectEqual(Colour.black, fb.getPixel(20, 20));
-    try testing.expectEqual(Colour.white, fb.getPixel(5, 5));
-    try testing.expectEqual(Colour.white, fb.getPixel(40, 40));
+    try testing.expectEqual(Color.black, fb.getPixel(20, 20));
+    try testing.expectEqual(Color.white, fb.getPixel(5, 5));
+    try testing.expectEqual(Color.white, fb.getPixel(40, 40));
 }
 
 test "save and restore roll back state" {
@@ -374,7 +374,7 @@ test "save and restore roll back state" {
     c.state.line_width = 7;
     c.restore();
 
-    try testing.expectEqual(Colour.black, c.state.fill_style);
+    try testing.expectEqual(Color.black, c.state.fill_style);
     try testing.expectEqual(@as(i32, 1), c.state.line_width);
 }
 
@@ -388,11 +388,11 @@ test "translate offsets what is drawn" {
     c.state.fill_style = .black;
     c.fillRect(0, 0, 4, 4);
 
-    try testing.expectEqual(Colour.black, fb.getPixel(11, 11));
-    try testing.expectEqual(Colour.white, fb.getPixel(2, 2));
+    try testing.expectEqual(Color.black, fb.getPixel(11, 11));
+    try testing.expectEqual(Color.white, fb.getPixel(2, 2));
 }
 
-test "a filled circle is solid at the centre and clear outside" {
+test "a filled circle is solid at the center and clear outside" {
     var fb = try Framebuffer.init(testing.allocator, 64, 64);
     defer fb.deinit();
     var c = Canvas.init(testing.allocator, &fb);
@@ -403,10 +403,10 @@ test "a filled circle is solid at the centre and clear outside" {
     try c.circle(32, 32, 12);
     try c.fill();
 
-    try testing.expectEqual(Colour.black, fb.getPixel(32, 32));
-    try testing.expectEqual(Colour.black, fb.getPixel(32, 25));
-    try testing.expectEqual(Colour.white, fb.getPixel(32, 5));
-    try testing.expectEqual(Colour.white, fb.getPixel(5, 32));
+    try testing.expectEqual(Color.black, fb.getPixel(32, 32));
+    try testing.expectEqual(Color.black, fb.getPixel(32, 25));
+    try testing.expectEqual(Color.white, fb.getPixel(32, 5));
+    try testing.expectEqual(Color.white, fb.getPixel(5, 32));
 }
 
 test "line width thickens a stroke" {
@@ -439,7 +439,7 @@ test "text alignment shifts the run" {
     try testing.expectEqual(@as(i32, 8 * 5), c.measureText("hello"));
     c.fillText("hello", 64, 0, .white);
 
-    // Centred on x=64 means the run starts 20px to its left.
+    // Centered on x=64 means the run starts 20px to its left.
     var any: bool = false;
     for (44..84) |x| {
         for (0..16) |y| {

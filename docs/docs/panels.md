@@ -8,7 +8,7 @@ sidebar_position: 6
 
 ## What is supported
 
-| Panel | Size | Colours | Controller |
+| Panel | Size | Colors | Controller |
 |---|---|---|---|
 | Inky wHAT (original) | 400×300 | black, red, yellow | SSD1675 |
 | Inky wHAT (later revision) | 400×300 | black, red, yellow | SSD1683 |
@@ -16,7 +16,7 @@ sidebar_position: 6
 ## How detection works
 
 Every Inky board carries a small ID chip on the I²C bus at address `0x50`. It
-holds the panel size, its colour, and a variant number. zinkywhat reads it when
+holds the panel size, its color, and a variant number. zinkywhat reads it when
 you open the display and configures the matching controller.
 
 This matters because the wHAT quietly changed controller partway through its
@@ -51,16 +51,16 @@ var dev = try zinkywhat.Display.open(gpa, .{
 or on the command line:
 
 ```sh
-./zig-out/bin/zinky status --controller ssd1675 --colour black
+./zig-out/bin/zinky status --controller ssd1675 --color black
 ```
 
-## Colour and speed
+## Color and speed
 
 The fast refresh modes only apply to black-and-white panels.
 
-A colour panel has to move two kinds of ink particle to different places, which
+A color panel has to move two kinds of ink particle to different places, which
 takes a long and carefully shaped waveform. There is no shortcut, and Pimoroni
-recommend not refreshing colour panels more often than about once every three
+recommend not refreshing color panels more often than about once every three
 minutes to avoid wearing them out. On those panels zinkywhat always uses the
 manufacturer's waveform.
 

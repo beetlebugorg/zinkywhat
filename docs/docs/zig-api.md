@@ -49,7 +49,7 @@ try dev.sleep();             // power down; picture stays
 |---|---|
 | `zinkywhat.Display` | The panel |
 | `zinkywhat.Framebuffer` | Pixels and change tracking |
-| `zinkywhat.Colour` | `.white`, `.black`, `.accent` |
+| `zinkywhat.Color` | `.white`, `.black`, `.accent` |
 | `zinkywhat.Rect` | A rectangle of changed pixels |
 | `zinkywhat.Presenter` | Background updates and frame merging |
 | `zinkywhat.draw` | Text, lines, rectangles |
@@ -60,10 +60,10 @@ try dev.sleep();             // power down; picture stays
 | `zinkywhat.eeprom` | Panel ID chip |
 | `zinkywhat.ssd1675`, `zinkywhat.ssd1683` | Controller command sets |
 
-## Colours
+## Colors
 
 ```zig
-pub const Colour = enum(u8) { white, black, accent };
+pub const Color = enum(u8) { white, black, accent };
 ```
 
 `accent` is red or yellow depending on the panel. On a black-and-white panel it

@@ -4,7 +4,7 @@
 const std = @import("std");
 const eink = @import("zinkywhat");
 
-const Colour = eink.Colour;
+const Color = eink.Color;
 const draw = eink.draw;
 const sysinfo = eink.sysinfo;
 const font = eink.font;
@@ -34,7 +34,7 @@ const usage =
     \\  --count N        Stop after N updates; 0 means run forever (default 0)
     \\  --full-every N   Full de-ghosting refresh every N updates (default 30)
     \\  --controller C   Force ssd1675 or ssd1683 instead of probing the EEPROM
-    \\  --colour C       Force black, red or yellow (with --controller)
+    \\  --color C        Force black, red or yellow (with --controller)
     \\  --cs MODE        hardware (default) or gpio; gpio needs dtoverlay=spi0-0cs
     \\  --waveform W     fast (default, ghosts) or quality (vendor waveform, banded)
     \\  --scale N        clock digit scale (default 3); smaller updates faster and cleaner
@@ -56,7 +56,7 @@ const Args = struct {
     count: u64 = 0,
     full_every: u64 = 30,
     controller: ?[]const u8 = null,
-    colour: []const u8 = "black",
+    color: []const u8 = "black",
     cs: []const u8 = "hardware",
     waveform: []const u8 = "fast",
     scale: i32 = 3,
@@ -109,8 +109,8 @@ fn parseArgs(argv: []const []const u8) !Args {
         } else if (std.mem.eql(u8, arg, "--controller")) {
             a.controller = next orelse return error.MissingValue;
             i += 1;
-        } else if (std.mem.eql(u8, arg, "--colour") or std.mem.eql(u8, arg, "--color")) {
-            a.colour = next orelse return error.MissingValue;
+        } else if (std.mem.eql(u8, arg, "--color") or std.mem.eql(u8, arg, "--color")) {
+            a.color = next orelse return error.MissingValue;
             i += 1;
         } else if (std.mem.eql(u8, arg, "--png")) {
             a.png_out = next orelse return error.MissingValue;
@@ -149,9 +149,9 @@ fn buildOptions(a: Args) !eink.display.Options {
             std.debug.print("unknown controller '{s}' (expected ssd1675 or ssd1683)\n", .{c});
             return error.BadController;
         };
-        const accent: eink.display.Accent = if (std.mem.eql(u8, a.colour, "red"))
+        const accent: eink.display.Accent = if (std.mem.eql(u8, a.color, "red"))
             .red
-        else if (std.mem.eql(u8, a.colour, "yellow"))
+        else if (std.mem.eql(u8, a.color, "yellow"))
             .yellow
         else
             .black_only;
@@ -225,7 +225,7 @@ fn cmdProbe(a: Args) void {
             \\
             \\I2C is not enabled, so the panel variant cannot be read from the
             \\Inky EEPROM. Add 'dtparam=i2c_arm=on' to /boot/firmware/config.txt
-            \\and reboot, or pass --controller/--colour to skip detection.
+            \\and reboot, or pass --controller/--color to skip detection.
             \\
         , .{});
     }
@@ -685,7 +685,7 @@ fn cmdSweep(gpa: std.mem.Allocator, a: Args) !void {
     const t0 = eink.sys.monotonicNs();
 
     while (a.count == 0 or frames < a.count) {
-        // Clearing the whole track costs nothing: repainting a pixel the colour
+        // Clearing the whole track costs nothing: repainting a pixel the color
         // it already is does not mark it changed, so only the block's leading
         // and trailing edges are actually sent.
         dev.fb.fillRect(track_x, track_y, track_w, track_h, .white);

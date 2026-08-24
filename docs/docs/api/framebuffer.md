@@ -28,7 +28,7 @@ you can draw shapes that run past the edge without clipping them yourself.
 
 ## How change tracking works
 
-Writing a pixel the colour it already is does nothing at all. That is what makes
+Writing a pixel the color it already is does nothing at all. That is what makes
 redrawing the same screen free — an unchanged frame costs nothing to send.
 
 Changes are recorded per **cell** of 8 pixels across, because that is the

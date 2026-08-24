@@ -1,7 +1,7 @@
 //! PNG decoding and encoding.
 //!
 //! Enough of the format to be useful, not all of it: bit depths 1, 2, 4, 8 and
-//! 16, colour types greyscale, RGB, palette, greyscale+alpha and RGBA. Adam7
+//! 16, color types grayscale, RGB, palette, grayscale+alpha and RGBA. Adam7
 //! interlacing is rejected rather than silently mishandled; it is rare, and
 //! `pngcrush -revert-iphone-optimizations` or any converter will remove it.
 //!
@@ -18,7 +18,7 @@ pub const Error = error{
     Truncated,
     BadChunk,
     BadHeader,
-    UnsupportedColourType,
+    UnsupportedColorType,
     UnsupportedBitDepth,
     InterlacingUnsupported,
     BadFilter,
@@ -26,17 +26,17 @@ pub const Error = error{
     NoImageData,
 };
 
-pub const ColourType = enum(u8) {
-    grey = 0,
+pub const ColorType = enum(u8) {
+    gray = 0,
     rgb = 2,
     palette = 3,
-    grey_alpha = 4,
+    gray_alpha = 4,
     rgba = 6,
 
-    fn channels(self: ColourType) u8 {
+    fn channels(self: ColorType) u8 {
         return switch (self) {
-            .grey, .palette => 1,
-            .grey_alpha => 2,
+            .gray, .palette => 1,
+            .gray_alpha => 2,
             .rgb => 3,
             .rgba => 4,
         };
@@ -65,7 +65,7 @@ const Header = struct {
     width: u32,
     height: u32,
     bit_depth: u8,
-    colour: ColourType,
+    color: ColorType,
     interlace: u8,
 };
 
@@ -96,20 +96,20 @@ pub fn decode(allocator: std.mem.Allocator, bytes: []const u8) !Image {
 
         if (std.mem.eql(u8, kind, "IHDR")) {
             if (len < 13) return Error.BadHeader;
-            const colour: ColourType = switch (body[9]) {
-                0 => .grey,
+            const color: ColorType = switch (body[9]) {
+                0 => .gray,
                 2 => .rgb,
                 3 => .palette,
-                4 => .grey_alpha,
+                4 => .gray_alpha,
                 6 => .rgba,
-                else => return Error.UnsupportedColourType,
+                else => return Error.UnsupportedColorType,
             };
             if (body[12] != 0) return Error.InterlacingUnsupported;
             hdr = .{
                 .width = readU32(body[0..]),
                 .height = readU32(body[4..]),
                 .bit_depth = body[8],
-                .colour = colour,
+                .color = color,
                 .interlace = body[12],
             };
         } else if (std.mem.eql(u8, kind, "PLTE")) {
@@ -132,9 +132,9 @@ pub fn decode(allocator: std.mem.Allocator, bytes: []const u8) !Image {
         1, 2, 4, 8, 16 => {},
         else => return Error.UnsupportedBitDepth,
     }
-    if (h.colour == .palette and palette.len == 0) return Error.MissingPalette;
+    if (h.color == .palette and palette.len == 0) return Error.MissingPalette;
 
-    const channels = h.colour.channels();
+    const channels = h.color.channels();
     const bits_per_pixel = @as(usize, channels) * h.bit_depth;
     const row_bytes = (@as(usize, h.width) * bits_per_pixel + 7) / 8;
     // Filters work on whole bytes, at least one.
@@ -217,7 +217,7 @@ fn paeth(a: i16, b: i16, c: i16) i16 {
 fn sample(row: []const u8, i: usize, depth: u8) u8 {
     return switch (depth) {
         8 => row[i],
-        16 => row[i * 2], // high byte is plenty for a two-colour panel
+        16 => row[i * 2], // high byte is plenty for a two-color panel
         1, 2, 4 => blk: {
             const per_byte = @as(usize, 8 / depth);
             const byte = row[i / per_byte];
@@ -251,15 +251,15 @@ fn expandRow(h: Header, row: []const u8, palette: []const u8, trns: []const u8, 
     var x: u32 = 0;
     while (x < h.width) : (x += 1) {
         const o = @as(usize, x) * 4;
-        switch (h.colour) {
-            .grey => {
+        switch (h.color) {
+            .gray => {
                 const g = sample(row, x, h.bit_depth);
                 out[o] = g;
                 out[o + 1] = g;
                 out[o + 2] = g;
                 out[o + 3] = 255;
             },
-            .grey_alpha => {
+            .gray_alpha => {
                 const g = sample(row, x * 2, h.bit_depth);
                 out[o] = g;
                 out[o + 1] = g;
@@ -332,13 +332,13 @@ pub fn encodeRgb(
     std.mem.writeInt(u32, ihdr[0..4], width, .big);
     std.mem.writeInt(u32, ihdr[4..8], height, .big);
     ihdr[8] = 8; // bit depth
-    ihdr[9] = @intFromEnum(ColourType.rgb);
+    ihdr[9] = @intFromEnum(ColorType.rgb);
     ihdr[10] = 0; // deflate
     ihdr[11] = 0; // adaptive filtering
     ihdr[12] = 0; // no interlacing
     try writeChunk(w, "IHDR", &ihdr);
 
-    // Filter byte 0 (none) on every scanline. These images are flat colour, so
+    // Filter byte 0 (none) on every scanline. These images are flat color, so
     // deflate handles them well without predictive filtering.
     const raw_len = (@as(usize, width) * 3 + 1) * height;
     const raw = try allocator.alloc(u8, raw_len);

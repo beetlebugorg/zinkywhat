@@ -30,7 +30,7 @@ The `zinky` binary is a demo and a diagnostic. Build it with
 | `--count N` | `0` | Stop after N updates; 0 runs forever |
 | `--full-every N` | `30` | Full repaint every N updates, to clear residue |
 | `--controller C` | auto | Force `ssd1675` or `ssd1683` instead of detecting |
-| `--colour C` | `black` | Force `black`, `red` or `yellow`, with `--controller` |
+| `--color C` | `black` | Force `black`, `red` or `yellow`, with `--controller` |
 | `--cs MODE` | `hardware` | `hardware` or `gpio` chip-select |
 | `--waveform W` | `fast` | `fast` or `quality` |
 

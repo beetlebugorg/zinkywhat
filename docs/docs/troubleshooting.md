@@ -44,7 +44,7 @@ sudo usermod -aG spi,gpio,i2c "$USER"
 ## `PanelNotDetected`
 
 Nothing answered on I²C at `0x50`. Either I²C is off, or the board has no ID
-chip. Pass `--controller` and `--colour`, or `force` in `Options`.
+chip. Pass `--controller` and `--color`, or `force` in `Options`.
 
 ## Old text showing through new text
 

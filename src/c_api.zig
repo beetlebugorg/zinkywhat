@@ -73,7 +73,7 @@ pub const FlushResult = extern struct {
     painted: bool = false,
 };
 
-fn colourFrom(v: c_int) zw.Colour {
+fn colorFrom(v: c_int) zw.Color {
     return switch (v) {
         1 => .black,
         2 => .accent,
@@ -198,14 +198,14 @@ export fn zw_panel_name(handle: ?*const Handle) callconv(.c) [*:0]const u8 {
 
 // ------------------------------------------------------------------ drawing
 
-export fn zw_fill(handle: ?*Handle, colour: c_int) callconv(.c) void {
+export fn zw_fill(handle: ?*Handle, color: c_int) callconv(.c) void {
     const h = handle orelse return;
-    h.dev.fb.fill(colourFrom(colour));
+    h.dev.fb.fill(colorFrom(color));
 }
 
-export fn zw_set_pixel(handle: ?*Handle, x: i32, y: i32, colour: c_int) callconv(.c) void {
+export fn zw_set_pixel(handle: ?*Handle, x: i32, y: i32, color: c_int) callconv(.c) void {
     const h = handle orelse return;
-    h.dev.fb.setPixel(x, y, colourFrom(colour));
+    h.dev.fb.setPixel(x, y, colorFrom(color));
 }
 
 export fn zw_get_pixel(handle: ?*const Handle, x: u16, y: u16) callconv(.c) c_int {
@@ -214,19 +214,19 @@ export fn zw_get_pixel(handle: ?*const Handle, x: u16, y: u16) callconv(.c) c_in
     return @intFromEnum(h.dev.fb.getPixel(x, y));
 }
 
-export fn zw_fill_rect(handle: ?*Handle, x: i32, y: i32, w: i32, hh: i32, colour: c_int) callconv(.c) void {
+export fn zw_fill_rect(handle: ?*Handle, x: i32, y: i32, w: i32, hh: i32, color: c_int) callconv(.c) void {
     const h = handle orelse return;
-    h.dev.fb.fillRect(x, y, w, hh, colourFrom(colour));
+    h.dev.fb.fillRect(x, y, w, hh, colorFrom(color));
 }
 
-export fn zw_draw_rect(handle: ?*Handle, x: i32, y: i32, w: i32, hh: i32, colour: c_int) callconv(.c) void {
+export fn zw_draw_rect(handle: ?*Handle, x: i32, y: i32, w: i32, hh: i32, color: c_int) callconv(.c) void {
     const h = handle orelse return;
-    zw.draw.rect(&h.dev.fb, x, y, w, hh, colourFrom(colour));
+    zw.draw.rect(&h.dev.fb, x, y, w, hh, colorFrom(color));
 }
 
-export fn zw_draw_line(handle: ?*Handle, x0: i32, y0: i32, x1: i32, y1: i32, colour: c_int) callconv(.c) void {
+export fn zw_draw_line(handle: ?*Handle, x0: i32, y0: i32, x1: i32, y1: i32, color: c_int) callconv(.c) void {
     const h = handle orelse return;
-    zw.draw.line(&h.dev.fb, x0, y0, x1, y1, colourFrom(colour));
+    zw.draw.line(&h.dev.fb, x0, y0, x1, y1, colorFrom(color));
 }
 
 /// Draws text and returns the x coordinate just past the last glyph. The
@@ -242,7 +242,7 @@ export fn zw_draw_text(
 ) callconv(.c) i32 {
     const h = handle orelse return x;
     const s = text orelse return x;
-    return zw.draw.textOpaque(&h.dev.fb, x, y, std.mem.span(s), colourFrom(fg), colourFrom(bg), fontFrom(font));
+    return zw.draw.textOpaque(&h.dev.fb, x, y, std.mem.span(s), colorFrom(fg), colorFrom(bg), fontFrom(font));
 }
 
 export fn zw_draw_text_scaled(
@@ -257,7 +257,7 @@ export fn zw_draw_text_scaled(
 ) callconv(.c) i32 {
     const h = handle orelse return x;
     const s = text orelse return x;
-    return zw.draw.textScaled(&h.dev.fb, x, y, std.mem.span(s), colourFrom(fg), colourFrom(bg), fontFrom(font), scale);
+    return zw.draw.textScaled(&h.dev.fb, x, y, std.mem.span(s), colorFrom(fg), colorFrom(bg), fontFrom(font), scale);
 }
 
 export fn zw_text_width(text: ?[*:0]const u8, font: c_int) callconv(.c) i32 {
@@ -349,14 +349,14 @@ export fn zw_canvas_reset_transform(c: ?*CanvasHandle) callconv(.c) void {
     cv.canvas.resetTransform();
 }
 
-export fn zw_canvas_set_fill(c: ?*CanvasHandle, colour: c_int) callconv(.c) void {
+export fn zw_canvas_set_fill(c: ?*CanvasHandle, color: c_int) callconv(.c) void {
     const cv = c orelse return;
-    cv.canvas.state.fill_style = colourFrom(colour);
+    cv.canvas.state.fill_style = colorFrom(color);
 }
 
-export fn zw_canvas_set_stroke(c: ?*CanvasHandle, colour: c_int) callconv(.c) void {
+export fn zw_canvas_set_stroke(c: ?*CanvasHandle, color: c_int) callconv(.c) void {
     const cv = c orelse return;
-    cv.canvas.state.stroke_style = colourFrom(colour);
+    cv.canvas.state.stroke_style = colorFrom(color);
 }
 
 export fn zw_canvas_set_line_width(c: ?*CanvasHandle, w: i32) callconv(.c) void {
@@ -463,7 +463,7 @@ export fn zw_canvas_fill_text(
 ) callconv(.c) void {
     const cv = c orelse return;
     const s = text orelse return;
-    cv.canvas.fillText(std.mem.span(s), x, y, colourFrom(bg));
+    cv.canvas.fillText(std.mem.span(s), x, y, colorFrom(bg));
 }
 
 export fn zw_canvas_measure_text(c: ?*const CanvasHandle, text: ?[*:0]const u8) callconv(.c) i32 {

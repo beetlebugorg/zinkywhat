@@ -13,7 +13,7 @@ zinky image photo.png
 zinky image photo.png --fit cover --dither atkinson
 ```
 
-PNG and Netpbm (`P5` greyscale, `P6` colour) are read directly. Anything else,
+PNG and Netpbm (`P5` grayscale, `P6` color) are read directly. Anything else,
 convert first:
 
 ```sh
@@ -31,11 +31,11 @@ that much change.
 | `contain` (default) | Largest size that fits, proportions kept, blank edges |
 | `cover` | Smallest size that covers the panel, proportions kept, edges cropped |
 | `stretch` | Fills exactly, proportions ignored |
-| `none` | No scaling; centred and cropped |
+| `none` | No scaling; centered and cropped |
 
 ### Dithering
 
-The panel has two colours (three on a colour panel), so a photograph has to be
+The panel has two colors (three on a color panel), so a photograph has to be
 approximated. Dithering scatters the error into neighbouring pixels so the eye
 averages it back out.
 
@@ -43,7 +43,7 @@ averages it back out.
 |---|---|
 | `floyd` (default) | Floyd-Steinberg. The usual choice; good tonal range |
 | `atkinson` | Spreads only three quarters of the error, so contrast stays higher and highlights stay clean. Often better on e-paper |
-| `none` | Nearest colour. Hard, posterised edges |
+| `none` | Nearest color. Hard, posterised edges |
 
 Try `atkinson` first for portraits and anything with bright areas; e-paper
 white is not very white, and holding contrast helps.
@@ -102,8 +102,8 @@ picture in part of the screen rather than all of it.
 
 ## Format support
 
-Decoding covers PNG bit depths 1, 2, 4, 8 and 16, in greyscale, RGB, palette,
-greyscale+alpha and RGBA. Adam7 interlaced PNGs are rejected rather than
+Decoding covers PNG bit depths 1, 2, 4, 8 and 16, in grayscale, RGB, palette,
+grayscale+alpha and RGBA. Adam7 interlaced PNGs are rejected rather than
 mishandled; any converter will write a non-interlaced file. Transparency is
 composited onto white, since the panel has no transparency of its own.
 

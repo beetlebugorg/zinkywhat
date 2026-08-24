@@ -12,12 +12,12 @@ pub const RECORD_LEN = 29;
 /// sequences, which is the whole reason this lookup exists.
 pub const Controller = enum { ssd1675, ssd1683, ssd1608, unsupported };
 
-pub const Colour = enum(u8) {
+pub const Color = enum(u8) {
     unknown = 0,
     black = 1,
     red = 2,
     yellow = 3,
-    seven_colour = 5,
+    seven_color = 5,
     spectra6 = 6,
     red_yellow = 7,
     _,
@@ -26,7 +26,7 @@ pub const Colour = enum(u8) {
 pub const Info = struct {
     width: u16,
     height: u16,
-    colour: Colour,
+    color: Color,
     pcb_variant: u8,
     display_variant: u8,
     write_time: []const u8,
@@ -55,12 +55,12 @@ pub const Info = struct {
             10 => "Black pHAT (SSD1608)",
             11 => "Red pHAT (SSD1608)",
             12 => "Yellow pHAT (SSD1608)",
-            14 => "7-Colour (UC8159)",
-            15, 16 => "7-Colour 640x400 (UC8159)",
+            14 => "7-Color (UC8159)",
+            15, 16 => "7-Color 640x400 (UC8159)",
             17 => "Black wHAT (SSD1683)",
             18 => "Red wHAT (SSD1683)",
             19 => "Yellow wHAT (SSD1683)",
-            20 => "7-Colour 800x480 (AC073TC1A)",
+            20 => "7-Color 800x480 (AC073TC1A)",
             else => "Unknown",
         };
     }
@@ -91,7 +91,7 @@ pub fn parse(raw: []const u8) Error!Info {
     return .{
         .width = width,
         .height = height,
-        .colour = @enumFromInt(raw[4]),
+        .color = @enumFromInt(raw[4]),
         .pcb_variant = raw[5],
         .display_variant = raw[6],
         .write_time = raw[8 .. 8 + str_len],
@@ -116,7 +116,7 @@ pub fn read(bus_path: []const u8, out: *[RECORD_LEN]u8) !?Info {
 const testing = std.testing;
 
 test "parses a Red wHAT record" {
-    // 400x300, colour=red(2), pcb=12, variant=6, then a 4-char pascal string.
+    // 400x300, color=red(2), pcb=12, variant=6, then a 4-char pascal string.
     var raw = [_]u8{0} ** RECORD_LEN;
     std.mem.writeInt(u16, raw[0..2], 400, .little);
     std.mem.writeInt(u16, raw[2..4], 300, .little);
@@ -129,7 +129,7 @@ test "parses a Red wHAT record" {
     const info = try parse(&raw);
     try testing.expectEqual(@as(u16, 400), info.width);
     try testing.expectEqual(@as(u16, 300), info.height);
-    try testing.expectEqual(Colour.red, info.colour);
+    try testing.expectEqual(Color.red, info.color);
     try testing.expectEqual(Controller.ssd1675, info.controller());
     try testing.expectEqualStrings("Red wHAT", info.variantName());
     try testing.expectEqualStrings("2020", info.write_time);

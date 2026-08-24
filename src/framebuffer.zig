@@ -7,7 +7,7 @@
 
 const std = @import("std");
 
-pub const Colour = enum(u8) {
+pub const Color = enum(u8) {
     white = 0,
     black = 1,
     /// Red or yellow depending on the panel variant.
@@ -53,7 +53,7 @@ pub const Framebuffer = struct {
     height: u16,
     /// Cells per row (width / 8).
     stride: u16,
-    /// One byte per pixel, holding a `Colour`.
+    /// One byte per pixel, holding a `Color`.
     pixels: []u8,
     /// One bit per cell, `stride * height` bits.
     dirty: []u8,
@@ -65,7 +65,7 @@ pub const Framebuffer = struct {
 
         const pixels = try allocator.alloc(u8, @as(usize, width) * height);
         errdefer allocator.free(pixels);
-        @memset(pixels, @intFromEnum(Colour.white));
+        @memset(pixels, @intFromEnum(Color.white));
 
         const dirty_bytes = (@as(usize, stride) * height + 7) / 8;
         const dirty = try allocator.alloc(u8, dirty_bytes);
@@ -113,7 +113,7 @@ pub const Framebuffer = struct {
     /// Sets one pixel. Out-of-bounds writes are dropped, and writing the value
     /// a pixel already holds does not dirty its cell — so an idle frame costs
     /// nothing to flush.
-    pub fn setPixel(self: *Framebuffer, x: i32, y: i32, c: Colour) void {
+    pub fn setPixel(self: *Framebuffer, x: i32, y: i32, c: Color) void {
         if (x < 0 or y < 0 or x >= self.width or y >= self.height) return;
         const ux: u16 = @intCast(x);
         const uy: u16 = @intCast(y);
@@ -124,11 +124,11 @@ pub const Framebuffer = struct {
         self.markCell(ux / 8, uy);
     }
 
-    pub fn getPixel(self: *const Framebuffer, x: u16, y: u16) Colour {
+    pub fn getPixel(self: *const Framebuffer, x: u16, y: u16) Color {
         return @enumFromInt(self.pixels[@as(usize, y) * self.width + x]);
     }
 
-    pub fn fill(self: *Framebuffer, c: Colour) void {
+    pub fn fill(self: *Framebuffer, c: Color) void {
         const v = @intFromEnum(c);
         for (self.pixels, 0..) |*p, i| {
             if (p.* != v) {
@@ -140,7 +140,7 @@ pub const Framebuffer = struct {
         }
     }
 
-    pub fn fillRect(self: *Framebuffer, x: i32, y: i32, w: i32, h: i32, c: Colour) void {
+    pub fn fillRect(self: *Framebuffer, x: i32, y: i32, w: i32, h: i32, c: Color) void {
         var yy = y;
         while (yy < y + h) : (yy += 1) {
             var xx = x;
@@ -244,11 +244,11 @@ pub const Framebuffer = struct {
 
     /// Packs one plane of `rect` into MSB-first bytes, matching the SSD16xx
     /// RAM layout: black plane stores 0 for black, accent plane stores 1 for
-    /// accent-coloured pixels.
+    /// accent-colored pixels.
     pub fn packRegion(self: *const Framebuffer, rect: Rect, plane: Plane, out: []u8) void {
         std.debug.assert(out.len >= rect.byteCount());
-        const black = @intFromEnum(Colour.black);
-        const accent = @intFromEnum(Colour.accent);
+        const black = @intFromEnum(Color.black);
+        const accent = @intFromEnum(Color.accent);
 
         var o: usize = 0;
         var y = rect.y0;
@@ -379,7 +379,7 @@ test "copyDirtyInto only propagates real changes" {
 
     a.setPixel(5, 5, .black);
     try testing.expectEqual(@as(usize, 1), a.copyDirtyInto(&b));
-    try testing.expectEqual(Colour.black, b.getPixel(5, 5));
+    try testing.expectEqual(Color.black, b.getPixel(5, 5));
     try testing.expect(b.isCellDirty(0, 5));
 
     // Redrawing identical content must not dirty the destination again.

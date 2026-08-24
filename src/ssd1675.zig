@@ -96,13 +96,13 @@ pub const lut_yellow: Lut = .{
 /// Minimal mono waveform for partial refreshes.
 ///
 /// Per the datasheet (Table 6-6) the LUT group is chosen by the *target*
-/// pixel colour: LUT0 drives black pixels, LUT1 white ones. A fast table
+/// pixel color: LUT0 drives black pixels, LUT1 white ones. A fast table
 /// therefore has to keep a phase in which those two rows differ -- that is the
-/// step that actually moves ink toward the requested colour.
+/// step that actually moves ink toward the requested color.
 ///
 /// Phase 0 mirrors the differentiating phase of `lut_black`: step A drives
 /// white pixels with VSL while black ones sit at VSS, then step B drives black
-/// pixels with VSH1 while white ones sit at VSS. Pushing the two colours in
+/// pixels with VSH1 while white ones sit at VSS. Pushing the two colors in
 /// separate steps avoids driving opposite polarities at once. The vendor
 /// table's two leading flash phases are dropped, which is the whole saving,
 /// and also the reason ghosting accumulates and needs a periodic full refresh.
@@ -144,7 +144,7 @@ pub const lut_fast_mono: Lut = .{
 /// The phase structure copies `lut_black`, which is worth understanding before
 /// changing anything here. The vendor table spends its first two phases
 /// flashing a pixel fully black and then fully white, and only afterwards
-/// applies a fairly short drive toward the colour it actually wants. The flash
+/// applies a fairly short drive toward the color it actually wants. The flash
 /// is not decoration: pigment that has been sitting in one state needs to be
 /// dislodged before a short drive can place it accurately. Skipping it leaves
 /// large solid areas half-erased, which reads as the previous glyph showing

@@ -73,7 +73,7 @@ driven and keep whatever they were showing.
 | Table | Purpose |
 |---|---|
 | `lut_black` | Manufacturer's black-and-white waveform |
-| `lut_red`, `lut_red_ht`, `lut_yellow` | Manufacturer's colour waveforms |
+| `lut_red`, `lut_red_ht`, `lut_yellow` | Manufacturer's color waveforms |
 | `lut_fast_mono` | Cut-down waveform: quicker, leaves residue |
 | `lut_differential_mono` | Drives only pixels that changed |
 

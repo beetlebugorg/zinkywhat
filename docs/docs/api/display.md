@@ -58,7 +58,7 @@ const r = try dev.refreshFull();
 
 Repaints the whole panel with the manufacturer's waveform. Takes several
 seconds. This is the only mode that fully clears residue, and the only one
-supported on colour panels. Use it for the first frame, and periodically after
+supported on color panels. Use it for the first frame, and periodically after
 that.
 
 ### `flush`

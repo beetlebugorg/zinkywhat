@@ -39,7 +39,7 @@ typedef enum {
     ZW_ERR_UNSUPPORTED_FORMAT = 10
 } zw_status;
 
-typedef enum { ZW_WHITE = 0, ZW_BLACK = 1, ZW_ACCENT = 2 } zw_colour;
+typedef enum { ZW_WHITE = 0, ZW_BLACK = 1, ZW_ACCENT = 2 } zw_color;
 
 /* Which controller the panel uses. AUTO reads the panel's own EEPROM, which
  * is the right choice unless I2C is unavailable. */
@@ -114,15 +114,15 @@ const char *zw_panel_name(const zw_display *d);
 
 /* -------------------------------------------------------------- drawing */
 
-void zw_fill(zw_display *d, int colour);
-void zw_set_pixel(zw_display *d, int32_t x, int32_t y, int colour);
+void zw_fill(zw_display *d, int color);
+void zw_set_pixel(zw_display *d, int32_t x, int32_t y, int color);
 int zw_get_pixel(const zw_display *d, uint16_t x, uint16_t y);
 void zw_fill_rect(zw_display *d, int32_t x, int32_t y, int32_t w, int32_t h,
-                  int colour);
+                  int color);
 void zw_draw_rect(zw_display *d, int32_t x, int32_t y, int32_t w, int32_t h,
-                  int colour);
+                  int color);
 void zw_draw_line(zw_display *d, int32_t x0, int32_t y0, int32_t x1, int32_t y1,
-                  int colour);
+                  int color);
 
 /* Draws text and returns the x coordinate just past the last glyph. The glyph
  * background is painted too, so redrawing a changing value erases the old one
@@ -179,8 +179,8 @@ void zw_canvas_restore(zw_canvas *c);
 void zw_canvas_translate(zw_canvas *c, float dx, float dy);
 void zw_canvas_scale(zw_canvas *c, float sx, float sy);
 void zw_canvas_reset_transform(zw_canvas *c);
-void zw_canvas_set_fill(zw_canvas *c, int colour);
-void zw_canvas_set_stroke(zw_canvas *c, int colour);
+void zw_canvas_set_fill(zw_canvas *c, int color);
+void zw_canvas_set_stroke(zw_canvas *c, int color);
 void zw_canvas_set_line_width(zw_canvas *c, int32_t w);
 void zw_canvas_set_font(zw_canvas *c, int font, int32_t scale);
 void zw_canvas_set_text_align(zw_canvas *c, int align_);
@@ -214,7 +214,7 @@ int32_t zw_canvas_measure_text(const zw_canvas *c, const char *text);
 /* --------------------------------------------------------------- images */
 
 /* Loads a PNG or Netpbm file, scales it and reduces it to the panel's
- * colours. Follow with zw_mark_all_dirty and zw_refresh_full. */
+ * colors. Follow with zw_mark_all_dirty and zw_refresh_full. */
 int zw_draw_image_file(zw_display *d, const char *path, int fit, int dither);
 
 /* Writes what the framebuffer holds to a PNG. scale magnifies by whole
