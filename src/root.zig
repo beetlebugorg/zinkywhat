@@ -15,6 +15,8 @@ pub const clock = @import("clock.zig");
 pub const png = @import("png.zig");
 pub const image = @import("image.zig");
 pub const draw = @import("draw.zig");
+pub const canvas = @import("canvas.zig");
+pub const Canvas = canvas.Canvas;
 pub const font = @import("font.zig");
 
 pub const present = @import("present.zig");
@@ -43,6 +45,7 @@ test {
     _ = display;
     _ = present;
     _ = draw;
+    _ = canvas;
     _ = sysinfo;
     _ = clock;
     _ = png;

@@ -29,8 +29,8 @@ this is already the case.
 ## Check the panel
 
 ```sh
-zig build -Doptimize=ReleaseFast
-./zig-out/bin/inky probe
+zig build -Doptimize=ReleaseSmall
+./zig-out/bin/zinky probe
 ```
 
 You should see something like:

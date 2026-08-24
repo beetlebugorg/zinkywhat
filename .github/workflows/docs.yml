@@ -35,11 +35,11 @@ jobs:
       # `preview` needs no panel attached.
       - name: Render screenshots
         run: |
-          zig build -Doptimize=ReleaseFast
+          zig build -Doptimize=ReleaseSmall
           mkdir -p docs/docs/img
-          ./zig-out/bin/inky preview status --png docs/docs/img/status.png --png-scale 2
-          ./zig-out/bin/inky preview clock  --png docs/docs/img/clock.png  --png-scale 2
-          ./zig-out/bin/inky preview sweep  --png docs/docs/img/sweep.png  --png-scale 2
+          ./zig-out/bin/zinky preview status --png docs/docs/img/status.png --png-scale 2
+          ./zig-out/bin/zinky preview clock  --png docs/docs/img/clock.png  --png-scale 2
+          ./zig-out/bin/zinky preview sweep  --png docs/docs/img/sweep.png  --png-scale 2
 
       - uses: actions/setup-node@v7
         with:

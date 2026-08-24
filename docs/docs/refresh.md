@@ -6,49 +6,60 @@ sidebar_position: 7
 
 # How refreshing works
 
-Worth understanding if you care about speed, and worth skipping if you do not.
+:::warning Panels wear out
+
+Every refresh moves physical pigment. E-paper panels are rated for a limited
+number of updates, and partial refresh makes it easy to update far more often
+than the panel was designed for. Pimoroni advise no more than one update every
+180 seconds on color panels.
+
+How often you refresh is your decision. This software comes with no warranty,
+and its authors are not liable for damage to your display.
+
+:::
 
 ## Why a full repaint is slow
 
-E-paper holds its picture by physically moving pigment inside each capsule. To
-change a pixel the controller applies a shaped sequence of voltages, and that
-sequence takes time — on this panel, about seven seconds for the whole screen.
+Changing a pixel means applying a shaped sequence of voltages to move pigment.
+The manufacturer's waveform flashes every pixel between black and white several
+times before settling it, which clears any trace of the previous image. On a
+400×300 panel that takes about seven seconds.
 
-Most of that is deliberate. The manufacturer's waveform flashes every pixel
-between black and white a few times before settling it, which shakes the
-pigment loose and stops old images from lingering. That flash is why a full
-repaint looks like it is blinking, and it is also what makes the result clean.
+## What this driver does
 
-## What zinkywhat does instead
+**Sends only what changed.** Drawing is tracked per pixel and grouped into
+rectangles. On the status screen that is around 124 bytes per update instead of
+15,000.
 
-Three things, stacking up.
+**Drives only the rows involved.** The controller scans a band of rows and
+ignores the rest. Skipped rows keep their image, because e-paper holds a picture
+without power. Update time is proportional to rows scanned, so a short band is
+much quicker than a full screen.
 
-**It only sends what changed.** Drawing is tracked per pixel and grouped into
-rectangles. On a status screen that is around 124 bytes per update instead of
-15,000 — the wire time drops from about a quarter of a second to almost
-nothing.
+**Compares frames on the controller.** On a black-and-white panel the spare red
+memory plane holds the previous picture. The controller then knows, per pixel,
+whether it went black to white, white to black, or did not change, and leaves
+unchanged pixels alone.
 
-**It only drives the rows involved.** The controller can be told to scan a band
-of rows and ignore the rest. Rows it skips are not driven at all and simply keep
-their picture, because e-paper needs no power to hold an image. Since the time
-an update takes depends on how many rows are scanned, a small band is much
-quicker than a full screen.
+## Modes
 
-**It lets the controller compare frames.** On a black-and-white panel there is a
-spare memory plane, normally used for red. zinkywhat fills it with the previous
-picture. The controller then knows, per pixel, whether it went from black to
-white, white to black, or did not change — and leaves the unchanged ones alone
-entirely. Pixels that do not move do not accumulate residue.
+| Mode | Time | Use for |
+|---|---|---|
+| `.fast` | ~230 ms | Clocks, counters, gauges |
+| `.quality` | proportional to rows | Dashboards, anything that must look clean |
 
-Together, a small update lands in under 300 milliseconds instead of seven
-seconds.
+`.fast` uses a cut-down waveform and leaves faint traces that build up over many
+updates. `.quality` uses the manufacturer's waveform over only the changed rows.
 
-## The trade-off
+```zig
+var dev = try zinkywhat.Display.open(gpa, .{ .refresh_mode = .quality });
+```
 
-Skipping the flash is what makes it fast, and the flash is what kept the picture
-clean. Faint traces of old content build up over many updates.
+Or `--waveform quality` on the command line.
 
-The fix is to repaint fully now and then:
+## Clearing residue
+
+Repaint fully every so often:
 
 ```zig
 if (updates % 30 == 0) {
@@ -57,47 +68,43 @@ if (updates % 30 == 0) {
 }
 ```
 
-Every thirty updates is a reasonable starting point. Text that changes in place
-tolerates more; pictures tolerate less.
-
-## Choosing a mode
-
-**`.fast`** — a few hundred milliseconds. Right for clocks, counters, gauges,
-anything that updates often.
-
-**`.quality`** — the manufacturer's waveform applied to only the rows that
-changed. As clean as a full repaint, and costs in proportion to the rows
-involved, so a couple of lines of text is far cheaper than the whole screen.
-Right for a dashboard that updates every few minutes.
-
-```zig
-var dev = try zinkywhat.Display.open(gpa, .{ .refresh_mode = .quality });
-```
-
-or `--waveform quality` on the command line.
+Text that changes in place tolerates more updates between full repaints than
+pictures do.
 
 ## Measured
 
-On a Black wHAT (400×300, SSD1675):
+Black wHAT, 400×300, SSD1675:
 
-| Update | Rows changed | Time |
+| Update | Rows | Time |
 |---|---|---|
-| Progress bar | 40 | 284 ms |
-| Clock | 72 | ~300 ms |
-| Full status screen | ~240 | 470–860 ms |
-| Quality mode, full screen | 300 | 5090 ms |
+| Progress bar, fast | 40 | 275 ms |
+| Clock, fast | 72 | 230 ms |
+| Clock, quality | 72 | 752 ms |
+| Full status screen, fast | ~240 | 470 ms |
 | Full repaint | 300 | 6890 ms |
 
-Only the row count matters to the waveform. Narrowing the changed area
-horizontally saves bytes on the wire but not time in the panel, because every
-column is driven on each row that gets scanned.
+Only the row count affects waveform time. Narrowing the changed area
+horizontally saves bytes on the wire but not time in the panel.
 
-## Where the numbers come from
+## Tuning
 
-The waveform tables for the fast and differential modes are not supplied by
-Pimoroni, who never shipped a partial-refresh mode for this panel. They were
-derived from the SSD1675 datasheet and tested on real hardware. They work, but
-they are not manufacturer-sanctioned, and the timings in
-`ssd1675.lut_differential_mono` are the thing to adjust if a particular panel
-behaves differently. Setting `use_fast_mono_lut = false` falls back entirely to
-the manufacturer's waveform.
+`Tuning` holds the waveform settings. Defaults come from the SSD1675 and
+SSD1683 datasheets and from Pimoroni's driver.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `gate_line_width` | `4` | TGate. Update time is phases × (rows + dummy) × TGate |
+| `dummy_lines` | `7` | Dummy line periods per frame |
+| `keep_analog_on` | `true` | Leave the charge pump up between partial updates |
+| `hold_border_on_partial` | `true` | Hold the border at VCOM so it does not flash |
+| `use_differential_partial` | `true` | Let the controller compare frames |
+| `restrict_gate_scan` | `true` | Scan only the changed rows |
+| `use_fast_mono_lut` | `true` | Use the cut-down waveform on mono panels |
+| `busy_timeout_ms` | `30000` | Give up on an update after this long |
+
+Lowering `gate_line_width` shortens every update. Below about 3 the source
+drivers get less time to settle and the ink may be driven weakly.
+
+The fast and differential waveform tables are derived from the datasheet, not
+supplied by Pimoroni, who never shipped a partial-refresh mode for this panel.
+Set `use_fast_mono_lut = false` to use only the manufacturer's waveform.

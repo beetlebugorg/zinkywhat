@@ -31,7 +31,7 @@ jobs:
           version: 0.16.0
 
       # The version lives in two files and the tag is a third. A mismatch ships
-      # a binary whose `inky version` contradicts its own download.
+      # a binary whose `zinky version` contradicts its own download.
       - name: Check the tag against the version in the source
         run: |
           v="${GITHUB_REF_NAME#v}"; v="${v%%-*}"
@@ -39,7 +39,7 @@ jobs:
           grep -q "pub const version = \"$v\"" src/root.zig
 
       - name: Build
-        run: zig build -Dtarget=${{ matrix.target }} -Doptimize=ReleaseFast
+        run: zig build -Dtarget=${{ matrix.target }} -Doptimize=ReleaseSmall
 
       - name: Package
         run: scripts/package-release.sh "${GITHUB_REF_NAME#v}" "${{ matrix.target }}" "${{ matrix.deb }}"

@@ -37,24 +37,24 @@ class Zinkywhat < Formula
   sha256 "$linux_arm"
 
   def install
-    bin.install "bin/inky"
+    bin.install "bin/zinky"
   end
 
   def caveats
     <<~EOS
-      inky needs SPI and I2C enabled, and your user in the spi, gpio and i2c
+      zinky needs SPI and I2C enabled, and your user in the spi, gpio and i2c
       groups:
 
         sudo raspi-config nonint do_spi 0
         sudo raspi-config nonint do_i2c 0
         sudo usermod -aG spi,gpio,i2c "\$USER"
 
-      Then reboot and run: inky probe
+      Then reboot and run: zinky probe
     EOS
   end
 
   test do
-    assert_match version.to_s, shell_output("#{bin}/inky version 2>&1")
+    assert_match version.to_s, shell_output("#{bin}/zinky version 2>&1")
   end
 end
 FORMULA

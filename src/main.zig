@@ -12,9 +12,9 @@ const wallclock = eink.clock;
 const image = eink.image;
 
 const usage =
-    \\inky - Zig driver for the Pimoroni Inky wHAT
+    \\zinky - drives the Pimoroni Inky wHAT
     \\
-    \\Usage: inky <command> [options]
+    \\Usage: zinky <command> [options]
     \\
     \\Commands:
     \\  probe            Report bus availability and the detected panel
@@ -479,7 +479,7 @@ fn savePng(gpa: std.mem.Allocator, fb: *const eink.Framebuffer, a: Args) !void {
 
 fn cmdImage(gpa: std.mem.Allocator, a: Args) !void {
     if (a.arg.len == 0) {
-        std.debug.print("usage: inky image FILE [--fit MODE] [--dither MODE]\n", .{});
+        std.debug.print("usage: zinky image FILE [--fit MODE] [--dither MODE]\n", .{});
         return;
     }
 
@@ -550,7 +550,7 @@ fn cmdPreview(gpa: std.mem.Allocator, a: Args) !void {
         fb.fillRect(26, 130, 140, 40, .black);
     } else if (std.mem.eql(u8, what, "image")) {
         if (a.png_out.len == 0 or a.fit.len == 0) {}
-        std.debug.print("preview image needs a source; use: inky preview image FILE\n", .{});
+        std.debug.print("preview image needs a source; use: zinky preview image FILE\n", .{});
         return;
     } else {
         std.debug.print("unknown preview: {s} (status, clock, sweep)\n", .{what});

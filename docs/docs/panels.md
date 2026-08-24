@@ -24,7 +24,7 @@ life, and the two need different setup. You do not have to know which one you
 have.
 
 ```sh
-./zig-out/bin/inky probe
+./zig-out/bin/zinky probe
 ```
 
 | Variant | Panel | Controller |
@@ -51,7 +51,7 @@ var dev = try zinkywhat.Display.open(gpa, .{
 or on the command line:
 
 ```sh
-./zig-out/bin/inky status --controller ssd1675 --colour black
+./zig-out/bin/zinky status --controller ssd1675 --colour black
 ```
 
 ## Colour and speed

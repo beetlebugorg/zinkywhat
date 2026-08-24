@@ -1,7 +1,7 @@
 ---
 id: troubleshooting
 title: Troubleshooting
-sidebar_position: 8
+sidebar_position: 10
 ---
 
 # Troubleshooting
@@ -16,7 +16,7 @@ sudo raspi-config nonint do_i2c 0
 sudo reboot
 ```
 
-`inky probe` tells you which one is missing.
+`zinky probe` tells you which one is missing.
 
 ## `DeviceBusy`
 

@@ -18,7 +18,7 @@ stage="$out/$name"
 
 rm -rf "$stage"
 mkdir -p "$stage/bin"
-cp "$root/zig-out/bin/inky" "$stage/bin/"
+cp "$root/zig-out/bin/zinky" "$stage/bin/"
 cp "$root/LICENSE" "$root/README.md" "$stage/"
 
 cd "$out"
@@ -35,7 +35,7 @@ if [ -n "$deb_arch" ]; then
   pkg="$out/deb"
   rm -rf "$pkg"
   mkdir -p "$pkg/DEBIAN" "$pkg/usr/bin" "$pkg/usr/share/doc/zinkywhat"
-  install -m755 "$stage/bin/inky" "$pkg/usr/bin/"
+  install -m755 "$stage/bin/zinky" "$pkg/usr/bin/"
   install -m644 "$root/LICENSE" "$pkg/usr/share/doc/zinkywhat/copyright"
   cat > "$pkg/DEBIAN/control" <<CONTROL
 Package: zinkywhat

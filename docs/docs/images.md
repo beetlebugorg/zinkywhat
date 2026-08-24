@@ -9,8 +9,8 @@ sidebar_position: 5
 ## Showing a picture
 
 ```sh
-inky image photo.png
-inky image photo.png --fit cover --dither atkinson
+zinky image photo.png
+zinky image photo.png --fit cover --dither atkinson
 ```
 
 PNG and Netpbm (`P5` greyscale, `P6` colour) are read directly. Anything else,
@@ -53,8 +53,8 @@ white is not very white, and holding contrast helps.
 Add `--png` to any command to write the finished frame to a file:
 
 ```sh
-inky status --count 1 --png status.png
-inky image photo.png --png dithered.png --png-scale 2
+zinky status --count 1 --png status.png
+zinky image photo.png --png dithered.png --png-scale 2
 ```
 
 `--png-scale` magnifies by whole pixels, which is useful for documentation:
@@ -65,9 +65,9 @@ inky image photo.png --png dithered.png --png-scale 2
 `preview` draws a screen and writes it to a PNG without touching any hardware:
 
 ```sh
-inky preview status --png status.png --png-scale 2
-inky preview clock --png clock.png --scale 3
-inky preview sweep --png sweep.png
+zinky preview status --png status.png --png-scale 2
+zinky preview clock --png clock.png --scale 3
+zinky preview sweep --png sweep.png
 ```
 
 Every screenshot in this documentation is produced this way, in CI, so they

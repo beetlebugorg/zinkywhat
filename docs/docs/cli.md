@@ -6,8 +6,8 @@ sidebar_position: 3
 
 # Command-line tool
 
-The `inky` binary is a demo and a diagnostic. Build it with
-`zig build -Doptimize=ReleaseFast`.
+The `zinky` binary is a demo and a diagnostic. Build it with
+`zig build -Doptimize=ReleaseSmall`.
 
 ## Commands
 

@@ -8,15 +8,26 @@ sidebar_position: 1
 # zinkywhat
 
 **zinkywhat** drives the Pimoroni Inky wHAT, a 400×300 e-paper display for the
-Raspberry Pi, from Zig. It talks to the kernel directly through `spidev`, the
-GPIO character device and `i2c-dev`. There is nothing else to install.
+Raspberry Pi. It talks to the kernel directly through `spidev`, the GPIO
+character device, and `i2c-dev`. There is nothing else to install.
 
-The point of it is speed. Repainting the whole panel takes about seven seconds,
-because e-paper moves real ink and the manufacturer's waveform deliberately
-flashes every pixel to keep the picture clean. Most of that work is wasted when
-only a few characters changed. zinkywhat keeps track of what you drew, sends only
-the bytes that differ, and asks the display controller to drive only the rows
-involved. Small updates land in under a third of a second.
+Repainting the whole panel takes about seven seconds. Most of that is wasted
+when only a few characters changed. zinkywhat tracks what you drew, sends only
+the bytes that differ, and drives only the rows involved. Small updates take
+under a third of a second.
+
+Zig and C are both first-class: the C ABI ships as a static and a shared
+library with a header.
+
+:::warning Panels wear out
+
+Every refresh moves physical pigment, and panels are rated for a limited number
+of updates. Partial refresh makes it easy to update far more often than the
+panel was designed for. How often you refresh is your decision. This software
+comes with no warranty, and its authors are not liable for damage to your
+display. See [How refreshing works](./refresh.md).
+
+:::
 
 ## What you get
 
@@ -29,12 +40,20 @@ involved. Small updates land in under a third of a second.
 - **Two update styles.** A fast waveform for smooth updates, or the
   manufacturer's waveform applied to only the rows that changed when you want
   the cleanest result.
+- **A canvas API.** Paths, fills, strokes, transforms, and text, following the
+  HTML canvas model.
 - **Bitmap fonts included.** Three Terminus sizes, ready to draw.
+- **Images both ways.** Show a PNG or Netpbm file with dithering, and write the
+  framebuffer back out as a PNG.
+- **C ABI.** Static and shared libraries with a header.
 
 ## Where to go next
 
-- [Getting started](./getting-started.md) — wiring, setup, first program
-- [Command-line tool](./cli.md) — the demos and what they show
-- [API reference](./zig-api.md) — the full Zig surface
-- [Supported panels](./panels.md) — what is detected and what it means
-- [How refreshing works](./refresh.md) — why some updates cost more than others
+- [Getting started](./getting-started.md) — setup and a first program
+- [Command-line tool](./cli.md) — commands and options
+- [Canvas](./canvas.md) — paths, transforms, text
+- [Zig API](./zig-api.md) — the full Zig surface
+- [C API](./c-api.md) — header, libraries, reference
+- [Images](./images.md) — showing pictures and saving screenshots
+- [Supported panels](./panels.md) — what is detected
+- [How refreshing works](./refresh.md) — modes, tuning, and wear

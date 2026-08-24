@@ -39,7 +39,7 @@ jobs:
       # render fails CI rather than only showing up on the glass.
       - name: Render previews
         run: |
-          ./zig-out/bin/inky preview status --png /tmp/status.png
-          ./zig-out/bin/inky preview clock --png /tmp/clock.png
-          ./zig-out/bin/inky preview sweep --png /tmp/sweep.png
+          ./zig-out/bin/zinky preview status --png /tmp/status.png
+          ./zig-out/bin/zinky preview clock --png /tmp/clock.png
+          ./zig-out/bin/zinky preview sweep --png /tmp/sweep.png
           file /tmp/status.png | grep -q "PNG image data"

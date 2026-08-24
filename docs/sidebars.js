@@ -6,6 +6,7 @@ const sidebars = {
     'intro',
     'getting-started',
     'cli',
+    'canvas',
     {
       type: 'category',
       label: 'API',
@@ -21,6 +22,7 @@ const sidebars = {
     'images',
     'panels',
     'refresh',
+    'c-api',
     'troubleshooting',
   ],
 };

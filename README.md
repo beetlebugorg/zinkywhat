@@ -2,10 +2,10 @@
 
 <p align="center">
   <b>🖤 A fast, dependency-free driver for the Pimoroni Inky wHAT.</b><br>
-  Draw to your e-paper display from Zig and only pay for the pixels that
+  Draw to your e-paper display from Zig or C and only pay for the pixels that
   actually changed. It works out which panel you have on its own, redraws in a
-  fraction of a second instead of seven, and lets you keep a 60fps drawing loop
-  on hardware that refreshes a few times a second.
+  fraction of a second instead of seven, and gives you a canvas API to draw
+  with.
 </p>
 
 <p align="center">
@@ -21,6 +21,16 @@
 <p align="center">
   <img src="docs/docs/img/status.png" alt="The status screen rendered on a 400x300 Inky wHAT" width="500">
 </p>
+
+---
+
+> [!WARNING]
+> **Panels wear out.** Every refresh moves physical pigment, and panels are
+> rated for a limited number of updates. Partial refresh makes it easy to update
+> far more often than the panel was designed for — Pimoroni advise no more than
+> one update every 180 seconds on color panels. How often you refresh is your
+> decision. This software comes with no warranty, and its authors are not liable
+> for damage to your display.
 
 ---
 
@@ -52,6 +62,9 @@ libraries — it talks to the kernel directly.
 - **Clean or quick, your choice.** Use the fast waveform for smooth updates, or
   ask for the manufacturer's waveform applied to just the rows that changed
   when you want the crispest possible result.
+- **A canvas API.** Paths, fills, strokes, transforms, and text, following the
+  HTML canvas model. Available from Zig and from C.
+- **Zig or C.** The C ABI ships as a static and a shared library with a header.
 - **Pictures, in and out.** Show a PNG or Netpbm image with Floyd-Steinberg or
   Atkinson dithering, and write what the panel is showing back out as a PNG.
 - **Nothing else to install.** One Zig module, no external dependencies.
@@ -72,17 +85,17 @@ Raspberry Pi only — the driver talks to Linux device nodes directly, so
 ## See it run
 
 ```sh
-zig build -Doptimize=ReleaseFast
+zig build -Doptimize=ReleaseSmall
 
-./zig-out/bin/inky probe     # what panel is attached
-./zig-out/bin/inky clock     # big clock, ticking once a second
-./zig-out/bin/inky sweep     # progress bar, as fast as the panel goes
-./zig-out/bin/inky status    # CPU, memory, disk, temperature
-./zig-out/bin/inky image photo.png   # show a picture, dithered
-./zig-out/bin/inky clear     # blank the screen
+./zig-out/bin/zinky probe     # what panel is attached
+./zig-out/bin/zinky clock     # big clock, ticking once a second
+./zig-out/bin/zinky sweep     # progress bar, as fast as the panel goes
+./zig-out/bin/zinky status    # CPU, memory, disk, temperature
+./zig-out/bin/zinky image photo.png   # show a picture, dithered
+./zig-out/bin/zinky clear     # blank the screen
 ```
 
-`inky bench` measures the drawing side on its own, and `inky preview status
+`zinky bench` measures the drawing side on its own, and `zinky preview status
 --png out.png` renders a screen to a PNG file. Neither needs a display
 attached — the screenshots in these docs are produced that way.
 
@@ -113,7 +126,7 @@ sudo reboot
 Then check the panel is talking:
 
 ```sh
-./zig-out/bin/inky probe
+./zig-out/bin/zinky probe
 ```
 
 Drawing something of your own takes about ten lines:
@@ -124,12 +137,66 @@ const zinkywhat = @import("zinkywhat");
 var dev = try zinkywhat.Display.open(gpa, .{});
 defer dev.deinit();
 
-_ = zinkywhat.draw.textOpaque(&dev.fb, 8, 8, "hello", .black, .white, &zinkywhat.font.regular);
+var c = zinkywhat.Canvas.init(gpa, &dev.fb);
+defer c.deinit();
+
+c.state.fill_style = .black;
+c.beginPath();
+try c.circle(200, 150, 60);
+try c.fill();
+
 _ = try dev.flush();
 ```
 
-See [Getting started](docs/docs/getting-started.md) for the longer version, and
-the [API reference](docs/docs/zig-api.md) for everything else.
+See [Getting started](docs/docs/getting-started.md), the
+[Canvas](docs/docs/canvas.md) page, and the
+[Zig API](docs/docs/zig-api.md) reference.
+
+## From C
+
+The C ABI is built alongside the Zig module, as both a static and a shared
+library.
+
+```
+zig-out/lib/libzinkywhat.a
+zig-out/lib/libzinkywhat.so -> libzinkywhat.so.0.1.0
+zig-out/include/zinkywhat.h
+```
+
+```c
+#include <zinkywhat.h>
+
+zw_display *d;
+if (zw_open(NULL, &d) != ZW_OK) return 1;
+
+zw_canvas *c = zw_canvas_create(d);
+zw_fill(d, ZW_WHITE);
+
+zw_canvas_set_fill(c, ZW_BLACK);
+zw_canvas_begin_path(c);
+zw_canvas_circle(c, 200, 150, 60);
+zw_canvas_fill(c);
+
+zw_canvas_set_font(c, ZW_FONT_LARGE, 3);
+zw_canvas_set_text_align(c, ZW_ALIGN_CENTER);
+zw_canvas_fill_text(c, "12:34", 200, 240, ZW_WHITE);
+
+zw_mark_all_dirty(d);
+zw_refresh_full(d, NULL);
+
+zw_canvas_destroy(c);
+zw_close(d);
+```
+
+```sh
+cc app.c -I/usr/local/include -L/usr/local/lib -lzinkywhat -o app
+```
+
+Passing `NULL` for the config accepts every default. Every function taking a
+handle tolerates `NULL`, and functions returning `int` return a status code
+that `zw_strerror` describes.
+
+Full reference: [C API](docs/docs/c-api.md).
 
 ## Supported displays
 
