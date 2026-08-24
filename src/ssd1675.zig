@@ -100,18 +100,35 @@ pub const lut_yellow: Lut = .{
     0x00, 0x00, 0x00, 0x00, 0x00,
 };
 
-/// A stripped-down mono waveform: the two anti-retention flash phases of
-/// `lut_black` are removed and the drive phase shortened, trading ghosting for
-/// latency. EXPERIMENTAL — Pimoroni never shipped a partial LUT for this
-/// panel, so these timings are a starting point to tune on real glass, not a
-/// vendor-sanctioned table. Only meaningful on black-and-white variants.
+/// Minimal mono waveform for partial refreshes.
+///
+/// Per the datasheet (Table 6-6) the LUT group is chosen by the *target*
+/// pixel colour: LUT0 drives black pixels, LUT1 white ones. A fast table
+/// therefore has to keep a phase in which those two rows differ -- that is the
+/// step that actually moves ink toward the requested colour.
+///
+/// Phase 0 mirrors the differentiating phase of `lut_black`: step A drives
+/// white pixels with VSL while black ones sit at VSS, then step B drives black
+/// pixels with VSH1 while white ones sit at VSS. Pushing the two colours in
+/// separate steps avoids driving opposite polarities at once. The vendor
+/// table's two leading flash phases are dropped, which is the whole saving,
+/// and also the reason ghosting accumulates and needs a periodic full refresh.
+///
+/// Voltage encoding, 2 bits per step, A..D from MSB:
+///   00 = VSS, 01 = VSH1, 10 = VSL, 11 = VSH2
 pub const lut_fast_mono: Lut = .{
-    0b01001000, 0b00010000, 0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000,
-    0b01001000, 0b10000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000,
+    // LUT0 - Black: step B at VSH1.
+    0b00010000, 0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000,
+    // LUT1 - White: step A at VSL.
+    0b10000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000,
+    // LUT2 - Red: unused on a mono panel.
     0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000,
+    // LUT3 - Red: unused on a mono panel.
     0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000,
+    // LUT4 - VCOM: held at DCVCOM throughout.
     0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000,
-    0x08, 0x04, 0x00, 0x00, 0x02,
+    // TP[A], TP[B], TP[C], TP[D], RP. Run count is RP + 1.
+    0x04, 0x08, 0x00, 0x00, 0x04,
     0x00, 0x00, 0x00, 0x00, 0x00,
     0x00, 0x00, 0x00, 0x00, 0x00,
     0x00, 0x00, 0x00, 0x00, 0x00,
@@ -194,6 +211,12 @@ fn borderByte(cfg: Config) u8 {
             .black_only => 0b00110001,
         },
     };
+}
+
+/// Uploads a waveform table. Cheap enough (70 bytes) to switch per update:
+/// about 1.2 ms at 488 kHz, against seconds of waveform.
+pub fn setLut(bus: *Bus, lut: *const Lut) !void {
+    try bus.cmd(cmd.WRITE_LUT, lut);
 }
 
 /// Restricts RAM writes to `rect`. X is expressed in bytes, Y in rows.

@@ -6,17 +6,27 @@ Python, no C dependencies.
 
 ## Status
 
-**The driver has never been run against the panel.** SPI and I²C are disabled
-on this Pi, so `/dev/spidev0.0` and `/dev/i2c-1` do not exist yet. Everything
-that can be verified without hardware has been:
+Running on hardware. The attached panel identifies itself as:
 
-- All unit tests pass (`zig build test`), including kernel-ABI struct sizes.
-- The render path is benchmarked end-to-end (`inky bench`).
-- Every register value is cross-checked against the SSD1675 / SSD1683
-  datasheets — see [Waveform opcodes](#waveform-opcodes).
+```
+variant        Black wHAT (#3)
+resolution     400x300
+controller     ssd1675
+pcb revision   1.2
+programmed     2019-09-06
+```
 
-What remains unverified is anything that requires ink to move: the actual
-partial-refresh behaviour and the experimental fast mono waveform.
+Measured on that panel:
+
+| Operation | Time |
+|---|---|
+| Full refresh (vendor waveform) | 6890 ms |
+| Partial refresh (fast mono waveform) | ~590 ms |
+
+That is **11.7x faster** per update, or ~1.7 fps sustained against 0.15 fps.
+
+Ghosting accumulates on the fast waveform, so `--full-every N` schedules a
+periodic full refresh to clear it (default: every 30 updates).
 
 ### Enabling the buses
 
@@ -55,13 +65,13 @@ record from the EEPROM at `0x50` and picks the backend itself:
 
 It is not reachable, and no driver can make it so. On this hardware:
 
-- A full refresh takes **~3–5 s** mono and **~15 s** for the red/yellow
-  waveform. Pimoroni rate-limit the colour panels to roughly one update per
-  180 s for panel longevity.
-- The fastest waveform this controller family supports lands around
-  **250–300 ms**, i.e. ~3 fps, windowed, with ghosting.
+- A full refresh on this panel measures **6890 ms**. Pimoroni rate-limit the
+  colour variants to roughly one update per 180 s for panel longevity.
+- The cut-down mono waveform gets a partial update down to **~590 ms**, which
+  is about 1.7 fps and close to what the ink itself allows.
 - On the SSD1675 at 488 kHz, two full 15,000-byte RAM buffers take **~0.49 s
-  just to shift**, before any ink moves.
+  just to shift**, before any ink moves. Dirty-region flushing removes almost
+  all of that.
 
 60 fps is 16.7 ms/frame, so the target is off by 20–50× against the ink
 itself. What this driver does instead is make the *API* honest at 60 fps:
@@ -138,9 +148,15 @@ for white and `0` for black; RAM(RED) is `1` for accent pixels.
 
 `ssd1675.lut_fast_mono` strips the two anti-retention flash phases from the
 vendor mono waveform to trade ghosting for latency. Pimoroni never shipped a
-partial LUT for this panel, so these timings are a **starting point to tune on
-real glass**, not a sanctioned table. Disable with
-`Tuning.use_fast_mono_lut = false`.
+partial LUT for this panel, so it was derived from the datasheet: per Table
+6-6 the LUT group is selected by the *target* pixel colour (LUT0 = black,
+LUT1 = white), so a working fast table must keep a phase in which those two
+rows differ. It drives white with VSL in step A and black with VSH1 in step B,
+in separate steps to avoid opposing polarities at once.
+
+It works on the panel here but is not a vendor-sanctioned table; timings are
+the obvious thing to tune. Disable with `Tuning.use_fast_mono_lut = false` to
+fall back to full refreshes.
 
 ## Layout
 
@@ -158,13 +174,20 @@ real glass**, not a sanctioned table. Disable with
 | `src/framebuffer.zig` | pixels, dirty cells, region coalescing, packing |
 | `src/display.zig` | variant detection, windowed flush, activation |
 | `src/present.zig` | async worker, frame coalescing, stats |
-| `src/draw.zig`, `src/font.zig` | primitives and an 8×16 DejaVu font |
+| `src/draw.zig`, `src/font.zig` | primitives and Terminus bitmap fonts |
 | `src/sysinfo.zig` | procfs/sysfs metrics for the demo |
 
-Chip-select is driven over GPIO rather than by the SPI controller (the bus is
-opened `SPI_NO_CS`), matching Pimoroni's reference driver. This keeps CS
-asserted across a whole command+payload even when spidev splits the payload
-into 4 KB transfers.
+### Chip-select
+
+Default is `--cs hardware`: the kernel SPI controller drives CE0. With a stock
+`dtparam=spi=on` the driver claims GPIO 8 as `spi0 CS0`, so requesting it as a
+GPIO returns `EBUSY`. The SSD1675 explicitly permits CS# going high between
+transfers (`tCSHIGH`, min 100 ns) and D/C# is held across the whole payload,
+so letting spidev split a burst into 4 KB transfers is safe.
+
+`--cs gpio` drives CE0 by hand with `SPI_NO_CS`, matching Pimoroni's reference
+driver. It needs GPIO 8 free, i.e. `dtoverlay=spi0-0cs` instead of
+`dtparam=spi=on`.
 
 ## Library use
 
@@ -175,7 +198,7 @@ defer dev.deinit();
 var pres = try eink.Presenter.init(gpa, &dev);
 defer pres.deinit();
 
-eink.draw.text(&pres.canvas, 8, 8, "hello", .black);
+_ = eink.draw.text(&pres.canvas, 8, 8, "hello", .black, &eink.font.regular);
 pres.prime();
 _ = try dev.refreshFull();   // start from a known, ghost-free state
 try pres.start();

@@ -1,15 +1,23 @@
 //! Wire-level transport shared by both wHAT controllers: SPI for bytes, GPIO
 //! for RESET / DATA-COMMAND / CHIP-SELECT / BUSY.
 //!
-//! Chip-select is driven by hand rather than by the SPI controller (the bus is
-//! opened with SPI_NO_CS). That matches Pimoroni's reference driver and keeps
-//! CS asserted across an entire command+payload even when the payload has to
-//! be split into several spidev transfers.
+//! Chip-select has two modes. With `.hardware` the kernel SPI controller
+//! drives CE0, which is what works with a stock `dtparam=spi=on` -- the driver
+//! claims GPIO 8 as `spi0 CS0`, so a GPIO request for it returns EBUSY.
+//! The SSD1675 explicitly permits CS# going high between transfers
+//! (tCSHIGH, min 100 ns), and D/C# is held across the whole payload, so
+//! splitting a burst into several spidev transfers is safe.
+//!
+//! `.gpio` drives CE0 by hand with SPI_NO_CS, matching Pimoroni's reference
+//! driver. It requires GPIO 8 to be free, i.e. `dtoverlay=spi0-0cs`.
 
 const std = @import("std");
 const gpio = @import("linux/gpio.zig");
 const spidev = @import("linux/spidev.zig");
 const sys = @import("linux/sys.zig");
+
+/// Who drives chip-select.
+pub const CsMode = enum { hardware, gpio };
 
 pub const Pins = struct {
     /// BCM numbering, matching the Inky wHAT's fixed pinout.
@@ -17,6 +25,7 @@ pub const Pins = struct {
     busy: u32 = 17,
     dc: u32 = 22,
     cs: u32 = 8,
+    cs_mode: CsMode = .hardware,
 };
 
 pub const Error = error{BusyTimeout};
@@ -26,36 +35,56 @@ pub const Bus = struct {
     chip: gpio.Chip,
     out: gpio.Lines,
     busy_line: gpio.Lines,
-
-    // Indices into the `out` line request, in the order they were claimed.
-    const CS: u6 = 0;
-    const DC: u6 = 1;
-    const RST: u6 = 2;
+    /// Index of CS within `out`, or null when the controller drives it.
+    cs_idx: ?u6,
+    dc_idx: u6,
+    rst_idx: u6,
 
     pub fn init(spi_path: []const u8, speed_hz: u32, pins: Pins) !Bus {
         var chip = try gpio.Chip.openHeader();
         errdefer chip.close();
 
+        // Only claim CE0 when we intend to drive it; the SPI driver already
+        // owns it otherwise.
+        var offsets: [3]u32 = undefined;
+        var n: usize = 0;
+        var cs_idx: ?u6 = null;
+        if (pins.cs_mode == .gpio) {
+            offsets[n] = pins.cs;
+            cs_idx = @intCast(n);
+            n += 1;
+        }
+        const dc_idx: u6 = @intCast(n);
+        offsets[n] = pins.dc;
+        n += 1;
+        const rst_idx: u6 = @intCast(n);
+        offsets[n] = pins.reset;
+        n += 1;
+
         // CS and RESET idle high; DC low means "command".
-        const initial: u64 = (@as(u64, 1) << CS) | (@as(u64, 1) << RST);
-        var out = try chip.requestOutputs(
-            &.{ pins.cs, pins.dc, pins.reset },
-            initial,
-            "inky-zig",
-        );
+        var initial: u64 = @as(u64, 1) << rst_idx;
+        if (cs_idx) |i| initial |= @as(u64, 1) << i;
+
+        var out = try chip.requestOutputs(offsets[0..n], initial, "inky-zig");
         errdefer out.close();
 
         var busy_line = try chip.requestInput(pins.busy, "inky-zig");
         errdefer busy_line.close();
 
-        const spi = try spidev.Spi.open(
-            spi_path,
-            speed_hz,
-            spidev.Mode.MODE_0 | spidev.Mode.NO_CS,
-            spidev.Spi.detectChunkSize(),
-        );
+        const mode: u32 = spidev.Mode.MODE_0 |
+            (if (pins.cs_mode == .gpio) spidev.Mode.NO_CS else 0);
 
-        return .{ .spi = spi, .chip = chip, .out = out, .busy_line = busy_line };
+        const spi = try spidev.Spi.open(spi_path, speed_hz, mode, spidev.Spi.detectChunkSize());
+
+        return .{
+            .spi = spi,
+            .chip = chip,
+            .out = out,
+            .busy_line = busy_line,
+            .cs_idx = cs_idx,
+            .dc_idx = dc_idx,
+            .rst_idx = rst_idx,
+        };
     }
 
     pub fn deinit(self: *Bus) void {
@@ -68,9 +97,9 @@ pub const Bus = struct {
     /// Hardware reset pulse. The 100 ms dwells come from the reference driver;
     /// the panel's power rails need them.
     pub fn hardReset(self: *Bus) !void {
-        try self.out.setOne(RST, false);
+        try self.out.setOne(self.rst_idx, false);
         sys.sleepNs(100 * std.time.ns_per_ms);
-        try self.out.setOne(RST, true);
+        try self.out.setOne(self.rst_idx, true);
         sys.sleepNs(100 * std.time.ns_per_ms);
     }
 
@@ -87,9 +116,9 @@ pub const Bus = struct {
     }
 
     fn transfer(self: *Bus, is_data: bool, bytes: []const u8) !void {
-        try self.out.setOne(CS, false);
-        defer self.out.setOne(CS, true) catch {};
-        try self.out.setOne(DC, is_data);
+        if (self.cs_idx) |i| try self.out.setOne(i, false);
+        defer if (self.cs_idx) |i| self.out.setOne(i, true) catch {};
+        try self.out.setOne(self.dc_idx, is_data);
         try self.spi.write(bytes);
     }
 

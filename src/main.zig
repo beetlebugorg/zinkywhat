@@ -7,6 +7,7 @@ const eink = @import("eink");
 const Colour = eink.Colour;
 const draw = eink.draw;
 const sysinfo = eink.sysinfo;
+const font = eink.font;
 
 const usage =
     \\inky - Zig driver for the Pimoroni Inky wHAT
@@ -27,6 +28,7 @@ const usage =
     \\  --full-every N   Full de-ghosting refresh every N updates (default 30)
     \\  --controller C   Force ssd1675 or ssd1683 instead of probing the EEPROM
     \\  --colour C       Force black, red or yellow (with --controller)
+    \\  --cs MODE        hardware (default) or gpio; gpio needs dtoverlay=spi0-0cs
     \\
 ;
 
@@ -39,6 +41,7 @@ const Args = struct {
     full_every: u64 = 30,
     controller: ?[]const u8 = null,
     colour: []const u8 = "black",
+    cs: []const u8 = "hardware",
 };
 
 fn parseArgs(argv: []const []const u8) !Args {
@@ -64,6 +67,9 @@ fn parseArgs(argv: []const []const u8) !Args {
         } else if (std.mem.eql(u8, arg, "--full-every")) {
             a.full_every = try std.fmt.parseInt(u64, next orelse return error.MissingValue, 10);
             i += 1;
+        } else if (std.mem.eql(u8, arg, "--cs")) {
+            a.cs = next orelse return error.MissingValue;
+            i += 1;
         } else if (std.mem.eql(u8, arg, "--controller")) {
             a.controller = next orelse return error.MissingValue;
             i += 1;
@@ -80,6 +86,7 @@ fn parseArgs(argv: []const []const u8) !Args {
 
 fn buildOptions(a: Args) !eink.display.Options {
     var opts = eink.display.Options{ .spi_path = a.spi, .i2c_path = a.i2c };
+    opts.pins.cs_mode = if (std.mem.eql(u8, a.cs, "gpio")) .gpio else .hardware;
     if (a.controller) |c| {
         const ctrl: eink.eeprom.Controller = if (std.mem.eql(u8, c, "ssd1675"))
             .ssd1675
@@ -216,6 +223,11 @@ fn bar(fb: *eink.Framebuffer, x: i32, y: i32, w: i32, h: i32, frac: f32) void {
     fb.fillRect(x + 2 + filled, y + 2, inner - filled, h - 4, .white);
 }
 
+const BAR_X = 74;
+const BAR_W = 186;
+const BAR_H = 22;
+const VAL_X = 268;
+
 fn drawRow(
     fb: *eink.Framebuffer,
     y: i32,
@@ -223,58 +235,59 @@ fn drawRow(
     frac: f32,
     detail: []const u8,
 ) void {
-    _ = draw.text(fb, 8, y + 1, label, .black);
-    bar(fb, 72, y, 200, 18, frac);
+    _ = draw.text(fb, 8, y + 3, label, .black, &font.bold);
+    bar(fb, BAR_X, y, BAR_W, BAR_H, frac);
     // Pad to a fixed width so shrinking text cannot leave stale pixels behind.
     var buf: [24]u8 = undefined;
-    const padded = std.fmt.bufPrint(&buf, "{s: <12}", .{detail}) catch detail;
-    _ = draw.text(fb, 284, y + 1, padded, .black);
+    const padded = std.fmt.bufPrint(&buf, "{s: <15}", .{detail}) catch detail;
+    _ = draw.text(fb, VAL_X, y + 3, padded, .black, &font.regular);
 }
 
 fn renderStatus(fb: *eink.Framebuffer, m: Metrics) void {
+    const w: i32 = @intCast(fb.width);
+
     // Title bar.
-    fb.fillRect(0, 0, fb.width, 24, .black);
-    _ = draw.text(fb, 6, 4, m.host, .white);
-    const up_x = @as(i32, @intCast(fb.width)) - draw.textWidth(m.uptime) - 6;
-    _ = draw.text(fb, up_x, 4, m.uptime, .white);
+    fb.fillRect(0, 0, fb.width, 34, .black);
+    _ = draw.text(fb, 8, 5, m.host, .white, &font.large);
+    const up_x = w - draw.textWidth(m.uptime, &font.bold) - 8;
+    _ = draw.text(fb, up_x, 9, m.uptime, .white, &font.bold);
 
     var buf: [32]u8 = undefined;
-
     const cpu_pct = std.fmt.bufPrint(&buf, "{d:>3.0}%", .{m.cpu * 100}) catch "?";
-    drawRow(fb, 40, "CPU", m.cpu, cpu_pct);
+    drawRow(fb, 48, "CPU", m.cpu, cpu_pct);
 
     var mbuf: [32]u8 = undefined;
     const mem_txt = std.fmt.bufPrint(&mbuf, "{s}/{s}", .{ m.mem_used, m.mem_total }) catch "?";
-    drawRow(fb, 76, "MEM", m.mem_frac, mem_txt);
+    drawRow(fb, 84, "MEM", m.mem_frac, mem_txt);
 
     var dbuf: [32]u8 = undefined;
     const disk_txt = std.fmt.bufPrint(&dbuf, "{s}/{s}", .{ m.disk_used, m.disk_total }) catch "?";
-    drawRow(fb, 112, "DISK", m.disk_frac, disk_txt);
+    drawRow(fb, 120, "DISK", m.disk_frac, disk_txt);
 
-    draw.hLine(fb, 8, 148, @as(i32, @intCast(fb.width)) - 16, .black);
+    draw.hLine(fb, 8, 158, w - 16, .black);
 
     var tbuf: [40]u8 = undefined;
     const temp_txt = if (m.temp) |t|
-        std.fmt.bufPrint(&tbuf, "TEMP  {d:.1} C   ", .{t}) catch "?"
+        std.fmt.bufPrint(&tbuf, "TEMP  {d:.1} C    ", .{t}) catch "?"
     else
-        "TEMP  n/a      ";
-    _ = draw.text(fb, 8, 162, temp_txt, .black);
+        "TEMP  n/a       ";
+    _ = draw.text(fb, 8, 172, temp_txt, .black, &font.bold);
 
     var lbuf: [64]u8 = undefined;
-    const load_txt = std.fmt.bufPrint(&lbuf, "LOAD  {d:.2} {d:.2} {d:.2}   ", .{
+    const load_txt = std.fmt.bufPrint(&lbuf, "LOAD  {d:.2} {d:.2} {d:.2}    ", .{
         m.load.one, m.load.five, m.load.fifteen,
     }) catch "?";
-    _ = draw.text(fb, 8, 186, load_txt, .black);
+    _ = draw.text(fb, 8, 196, load_txt, .black, &font.bold);
 }
 
 fn drawFooter(fb: *eink.Framebuffer, stats: eink.present.Stats) void {
     var buf: [64]u8 = undefined;
-    const txt = std.fmt.bufPrint(&buf, "{d} paints  {d:.2} fps  {d}B     ", .{
+    const txt = std.fmt.bufPrint(&buf, "{d} paints  {d:.2} fps  {d}B      ", .{
         stats.painted,
         stats.panelFps(),
         stats.bytes_sent,
     }) catch "";
-    _ = draw.text(fb, 8, @as(i32, @intCast(fb.height)) - 20, txt, .black);
+    _ = draw.text(fb, 8, @as(i32, @intCast(fb.height)) - 22, txt, .black, &font.regular);
 }
 
 fn cmdStatus(gpa: std.mem.Allocator, a: Args) !void {

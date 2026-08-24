@@ -8,33 +8,37 @@ const font = @import("font.zig");
 const Framebuffer = fbuf.Framebuffer;
 const Colour = fbuf.Colour;
 
-pub fn glyph(fb: *Framebuffer, x: i32, y: i32, c: u8, colour: Colour) void {
-    const bitmap = font.glyph(c);
-    for (bitmap, 0..) |row, dy| {
-        if (row == 0) continue;
-        var dx: u4 = 0;
-        while (dx < font.WIDTH) : (dx += 1) {
-            if (row & (@as(u8, 0x80) >> @intCast(dx)) != 0) {
-                fb.setPixel(x + dx, y + @as(i32, @intCast(dy)), colour);
+pub const Font = font.Font;
+
+pub fn glyph(fb: *Framebuffer, x: i32, y: i32, c: u8, colour: Colour, f: *const Font) void {
+    const bmp = f.glyph(c);
+    var row: u8 = 0;
+    while (row < f.height) : (row += 1) {
+        const base = @as(usize, row) * f.stride;
+        var col: u8 = 0;
+        while (col < f.width) : (col += 1) {
+            const byte = bmp[base + col / 8];
+            if (byte & (@as(u8, 0x80) >> @intCast(col % 8)) != 0) {
+                fb.setPixel(x + col, y + row, colour);
             }
         }
     }
 }
 
-/// Draws `text` with the top-left of the first glyph at (x, y). Returns the x
+/// Draws `s` with the top-left of the first glyph at (x, y). Returns the x
 /// coordinate just past the last glyph.
-pub fn text(fb: *Framebuffer, x: i32, y: i32, s: []const u8, colour: Colour) i32 {
+pub fn text(fb: *Framebuffer, x: i32, y: i32, s: []const u8, colour: Colour, f: *const Font) i32 {
     var cx = x;
     for (s) |ch| {
         if (ch == '\n') continue;
-        glyph(fb, cx, y, ch, colour);
-        cx += font.WIDTH;
+        glyph(fb, cx, y, ch, colour, f);
+        cx += f.width;
     }
     return cx;
 }
 
-pub fn textWidth(s: []const u8) i32 {
-    return @as(i32, @intCast(s.len)) * font.WIDTH;
+pub fn textWidth(s: []const u8, f: *const Font) i32 {
+    return @as(i32, @intCast(s.len)) * f.width;
 }
 
 pub fn hLine(fb: *Framebuffer, x: i32, y: i32, w: i32, colour: Colour) void {
@@ -88,8 +92,8 @@ test "text advances by the glyph width and dirties only its cells" {
     defer fb.deinit();
     fb.clearDirty();
 
-    const end = text(&fb, 0, 0, "Hi", .black);
-    try testing.expectEqual(@as(i32, 16), end);
+    const end = text(&fb, 0, 0, "Hi", .black, &font.regular);
+    try testing.expectEqual(@as(i32, 2 * font.regular.width), end);
 
     var rects: std.ArrayList(fbuf.Rect) = .empty;
     defer rects.deinit(testing.allocator);
@@ -97,8 +101,16 @@ test "text advances by the glyph width and dirties only its cells" {
 
     const bb = Framebuffer.boundingBox(rects.items).?;
     try testing.expectEqual(@as(u16, 0), bb.x0);
-    try testing.expect(bb.x1 <= 15);
-    try testing.expect(bb.y1 < font.HEIGHT);
+    try testing.expect(bb.y1 < font.regular.height);
+}
+
+test "wide font uses multi-byte glyph rows" {
+    try testing.expect(font.large.stride > 1);
+    var fb = try Framebuffer.init(testing.allocator, 400, 300);
+    defer fb.deinit();
+    fb.clearDirty();
+    const end = text(&fb, 0, 0, "W", .black, &font.large);
+    try testing.expectEqual(@as(i32, font.large.width), end);
 }
 
 test "line stays inside the buffer when clipped" {

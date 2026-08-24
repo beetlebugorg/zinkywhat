@@ -102,6 +102,10 @@ pub const Display = struct {
     /// sequence, so the first update after a reset must use a LUT-loading
     /// opcode. Cleared on reset, set once an update has loaded it.
     lut_loaded: bool,
+    /// Which waveform table the SSD1675 currently holds. The panel keeps it
+    /// across updates, so switching between the vendor and fast tables means
+    /// re-uploading rather than relying on begin().
+    active_lut: ?*const ssd1675.Lut,
 
     pub fn open(allocator: std.mem.Allocator, opts: Options) !Display {
         var raw: [eeprom.RECORD_LEN]u8 = undefined;
@@ -152,6 +156,7 @@ pub const Display = struct {
             .scratch = scratch,
             .awake = false,
             .lut_loaded = false,
+            .active_lut = null,
         };
     }
 
@@ -170,6 +175,23 @@ pub const Display = struct {
         };
     }
 
+    /// The waveform the SSD1675 should be running for this kind of update.
+    fn desiredLut(self: *const Display, fast: bool) *const ssd1675.Lut {
+        const use_fast = fast and
+            self.tuning.use_fast_mono_lut and
+            !self.variant.hasAccent();
+        if (use_fast) return &ssd1675.lut_fast_mono;
+        return ssd1675.lutFor(self.accent1675());
+    }
+
+    /// Makes sure the panel holds `lut`, uploading only on a change.
+    fn ensureLut(self: *Display, lut: *const ssd1675.Lut) !void {
+        if (self.variant.controller != .ssd1675) return;
+        if (self.active_lut == lut) return;
+        try ssd1675.setLut(&self.bus, lut);
+        self.active_lut = lut;
+    }
+
     fn begin(self: *Display, fast: bool) !void {
         switch (self.variant.controller) {
             .ssd1683 => try ssd1683.begin(&self.bus, .{
@@ -182,20 +204,20 @@ pub const Display = struct {
                 },
             }),
             else => {
-                const use_fast = fast and
-                    self.tuning.use_fast_mono_lut and
-                    !self.variant.hasAccent();
+                const lut = self.desiredLut(fast);
                 try ssd1675.begin(&self.bus, .{
                     .width = self.variant.width,
                     .height = self.variant.height,
                     .accent = self.accent1675(),
-                    .lut_override = if (use_fast) &ssd1675.lut_fast_mono else null,
+                    .lut_override = lut,
                 });
+                self.active_lut = lut;
             },
         }
         self.awake = true;
         self.lut_loaded = false;
     }
+
 
     fn setWindow(self: *Display, rect: Rect) !void {
         switch (self.variant.controller) {
@@ -251,6 +273,7 @@ pub const Display = struct {
     pub fn refreshFull(self: *Display) !FlushResult {
         const t0 = sys.monotonicNs();
         try self.begin(false);
+        try self.ensureLut(self.desiredLut(false));
 
         const full = Rect{
             .x0 = 0,
@@ -286,6 +309,9 @@ pub const Display = struct {
         }
 
         if (!self.awake) try self.begin(true);
+        // The panel retains whatever table was uploaded last, so a flush that
+        // follows a full refresh has to swap the fast one back in itself.
+        try self.ensureLut(self.desiredLut(true));
         // Skipping the LUT load is only safe once something has loaded it.
         const needs_lut = !self.lut_loaded;
 
@@ -324,5 +350,6 @@ pub const Display = struct {
         }
         self.awake = false;
         self.lut_loaded = false;
+        self.active_lut = null;
     }
 };
