@@ -2,8 +2,8 @@
 
 const std = @import("std");
 
-/// Kept in step with build.zig.zon and the release tag; CI checks all three.
-pub const version = "0.1.0";
+/// Set from the git tag at build time. See `resolveVersion` in build.zig.
+pub const version = @import("build_options").version;
 
 pub const framebuffer = @import("framebuffer.zig");
 pub const Framebuffer = framebuffer.Framebuffer;

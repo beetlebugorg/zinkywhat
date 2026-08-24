@@ -30,19 +30,21 @@ jobs:
         with:
           version: 0.16.0
 
-      # The version lives in two files and the tag is a third. A mismatch ships
-      # a binary whose `zinky version` contradicts its own download.
-      - name: Check the tag against the version in the source
+      # The tag is the only place a version is written down. build.zig reads it
+      # from git, and -Dversion pins it here so the archive, the binary and the
+      # package metadata cannot disagree.
+      - name: Set the version from the tag
         run: |
-          v="${GITHUB_REF_NAME#v}"; v="${v%%-*}"
-          grep -q "\.version = \"$v\"" build.zig.zon
-          grep -q "pub const version = \"$v\"" src/root.zig
+          v="${GITHUB_REF_NAME#v}"
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+          sed -i "s/^    \.version = \".*\",$/    .version = \"${v%%-*}\",/" build.zig.zon
+          grep '\.version' build.zig.zon
 
       - name: Build
-        run: zig build -Dtarget=${{ matrix.target }} -Doptimize=ReleaseSmall
+        run: zig build -Dtarget=${{ matrix.target }} -Doptimize=ReleaseSmall -Dversion="$VERSION"
 
       - name: Package
-        run: scripts/package-release.sh "${GITHUB_REF_NAME#v}" "${{ matrix.target }}" "${{ matrix.deb }}"
+        run: scripts/package-release.sh "$VERSION" "${{ matrix.target }}" "${{ matrix.deb }}"
 
       - uses: actions/upload-artifact@v7
         with:

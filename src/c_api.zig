@@ -95,8 +95,17 @@ fn span(p: ?[*:0]const u8, fallback: []const u8) []const u8 {
 
 // ---------------------------------------------------------------- lifecycle
 
+/// `zw.version` comes from a build option, so it is a plain slice. C needs a
+/// terminated string, so one is built at comptime.
+const version_z: [zw.version.len:0]u8 = blk: {
+    var buf: [zw.version.len:0]u8 = undefined;
+    @memcpy(buf[0..zw.version.len], zw.version);
+    buf[zw.version.len] = 0;
+    break :blk buf;
+};
+
 export fn zw_version() callconv(.c) [*:0]const u8 {
-    return zw.version;
+    return &version_z;
 }
 
 export fn zw_strerror(status: c_int) callconv(.c) [*:0]const u8 {

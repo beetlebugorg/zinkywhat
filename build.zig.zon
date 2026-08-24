@@ -1,7 +1,10 @@
 .{
     .name = .zinkywhat,
     .fingerprint = 0x9afa4194877455af,
-    .version = "0.1.0",
+    // Placeholder. The git tag is the version: build.zig reads it from
+    // `git describe`, and the release workflow rewrites this line from the tag
+    // so the published package metadata matches.
+    .version = "0.0.0",
     .minimum_zig_version = "0.16.0",
     .dependencies = .{},
     .paths = .{

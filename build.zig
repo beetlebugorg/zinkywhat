@@ -1,14 +1,40 @@
 const std = @import("std");
 
+/// The version, in order of preference: an explicit -Dversion, the git tag, or
+/// a placeholder. Tags are the source of truth; nothing is written down in the
+/// source where it could drift from the tag that ships it.
+fn resolveVersion(b: *std.Build) []const u8 {
+    if (b.option([]const u8, "version", "Version string (defaults to the git tag)")) |v| {
+        return std.mem.trimStart(u8, v, "v");
+    }
+
+    var code: u8 = 0;
+    const out = b.runAllowFail(
+        &.{ "git", "-C", b.build_root.path orelse ".", "describe", "--tags", "--always", "--dirty" },
+        &code,
+        .ignore,
+    ) catch return "0.0.0-dev";
+    if (code != 0) return "0.0.0-dev";
+
+    const trimmed = std.mem.trim(u8, out, " \t\r\n");
+    if (trimmed.len == 0) return "0.0.0-dev";
+    return std.mem.trimStart(u8, trimmed, "v");
+}
+
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
+
+    const options = b.addOptions();
+    options.addOption([]const u8, "version", resolveVersion(b));
 
     const zinkywhat = b.addModule("zinkywhat", .{
         .root_source_file = b.path("src/root.zig"),
         .target = target,
         .optimize = optimize,
     });
+
+    zinkywhat.addOptions("build_options", options);
 
     const exe = b.addExecutable(.{
         .name = "zinky",

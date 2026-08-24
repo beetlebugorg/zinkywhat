@@ -20,6 +20,10 @@ jobs:
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v7
+        with:
+          # build.zig names the version from `git describe`, so the tags have
+          # to be present or every build reports 0.0.0-dev.
+          fetch-depth: 0
 
       - name: Install Zig
         uses: mlugg/setup-zig@v2
