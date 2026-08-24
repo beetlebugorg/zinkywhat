@@ -500,7 +500,12 @@ fn cmdSweep(gpa: std.mem.Allocator, a: Args) !void {
     const bar_y: i32 = 128;
     const bar_w: i32 = w - 48;
     const bar_h: i32 = 44;
-    const inner = bar_w - 4;
+
+    const track_x = bar_x + 2;
+    const track_y = bar_y + 2;
+    const track_w = bar_w - 4;
+    const track_h = bar_h - 4;
+    const block_w: i32 = 56;
 
     dev.fb.fill(.white);
     const title = "REFRESH RATE";
@@ -518,15 +523,17 @@ fn cmdSweep(gpa: std.mem.Allocator, a: Args) !void {
     _ = try dev.refreshFull();
 
     var frames: u64 = 0;
-    var filled: i32 = 0;
-    const step: i32 = 10;
+    var pos: i32 = 0;
+    var dir: i32 = 1;
+    const step: i32 = 16;
     const t0 = eink.sys.monotonicNs();
 
     while (a.count == 0 or frames < a.count) {
-        // Only the leading edge changes, so the dirty band stays short and the
-        // gate scan covers just the bar.
-        dev.fb.fillRect(bar_x + 2, bar_y + 2, filled, bar_h - 4, .black);
-        dev.fb.fillRect(bar_x + 2 + filled, bar_y + 2, inner - filled, bar_h - 4, .white);
+        // Clearing the whole track costs nothing: repainting a pixel the colour
+        // it already is does not mark it changed, so only the block's leading
+        // and trailing edges are actually sent.
+        dev.fb.fillRect(track_x, track_y, track_w, track_h, .white);
+        dev.fb.fillRect(track_x + pos, track_y, block_w, track_h, .black);
 
         const r = try dev.flush();
         frames += 1;
@@ -538,8 +545,14 @@ fn cmdSweep(gpa: std.mem.Allocator, a: Args) !void {
             frames, r.elapsed_ns / std.time.ns_per_ms, r.regions, r.bytes, fps,
         });
 
-        filled += step;
-        if (filled > inner) filled = 0;
+        pos += dir * step;
+        if (pos + block_w >= track_w) {
+            pos = track_w - block_w;
+            dir = -1;
+        } else if (pos <= 0) {
+            pos = 0;
+            dir = 1;
+        }
     }
 
     try dev.sleep();

@@ -145,30 +145,33 @@ pub const lut_fast_mono: Lut = .{
 /// *previous* frame turns the four groups into transition classes:
 ///
 ///   LUT0  R=0 B/W=0   was black, still black  -> no drive
-///   LUT1  R=0 B/W=1   was black, now white    -> drive white (VSL)
-///   LUT2  R=1 B/W=0   was white, now black    -> drive black (VSH1)
+///   LUT1  R=0 B/W=1   was black, now white    -> drive toward white
+///   LUT2  R=1 B/W=0   was white, now black    -> drive toward black
 ///   LUT3  R=1 B/W=1   was white, still white  -> no drive
 ///
 /// (RAM(BW) holds 1 for white and 0 for black, per the 0x24 description.)
 ///
-/// Two things follow. Unchanged pixels get no drive at all, so residue stops
-/// accumulating over successive updates. And both transition directions get
-/// equal drive time, so erasing to white is as complete as painting to black
-/// -- an asymmetry there leaves old glyphs showing faintly under new ones.
+/// Each transition runs in two phases. Phase 0 drives briefly *against* the
+/// target, which unsticks pigment that has settled; phase 1 then drives to the
+/// target for much longer. Driving straight to the target in one step leaves
+/// large solid areas incompletely cleared, which shows up as the previous
+/// glyph faintly under the new one. The vendor waveform does the same thing,
+/// but to every pixel on the panel -- here only pixels that actually changed
+/// are touched, so unchanged content never accumulates residue.
 pub const lut_differential_mono: Lut = .{
     // LUT0 - unchanged black: idle.
     0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000,
-    // LUT1 - black to white: step A at VSL.
-    0b10000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000,
-    // LUT2 - white to black: step B at VSH1.
-    0b00010000, 0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000,
+    // LUT1 - black to white: kick toward black (B/VSH1), then drive white (A/VSL).
+    0b00010000, 0b10000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000,
+    // LUT2 - white to black: kick toward white (A/VSL), then drive black (B/VSH1).
+    0b10000000, 0b00010000, 0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000,
     // LUT3 - unchanged white: idle.
     0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000,
     // LUT4 - VCOM: held at DCVCOM.
     0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000,
-    // TP[A], TP[B], TP[C], TP[D], RP. Equal A/B so both directions complete.
-    0x0A, 0x0A, 0x00, 0x00, 0x04,
-    0x00, 0x00, 0x00, 0x00, 0x00,
+    // TP[A], TP[B], TP[C], TP[D], RP. Run count is RP + 1.
+    0x04, 0x04, 0x00, 0x00, 0x01, // phase 0: short kick
+    0x0C, 0x0C, 0x00, 0x00, 0x05, // phase 1: settle on the target
     0x00, 0x00, 0x00, 0x00, 0x00,
     0x00, 0x00, 0x00, 0x00, 0x00,
     0x00, 0x00, 0x00, 0x00, 0x00,
