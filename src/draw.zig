@@ -89,6 +89,41 @@ pub fn textOpaque(
     return cx;
 }
 
+/// Opaque text drawn at an integer pixel scale. Nearest-neighbour is the right
+/// choice here: the panel has two colours, so there is nothing to interpolate,
+/// and blocky edges stay crisp where blurred ones would just dither.
+pub fn textScaled(
+    fb: *Framebuffer,
+    x: i32,
+    y: i32,
+    s: []const u8,
+    fg: Colour,
+    bg: Colour,
+    f: *const Font,
+    scale: i32,
+) i32 {
+    var cx = x;
+    for (s) |ch| {
+        const bmp = f.glyph(ch);
+        var row: i32 = 0;
+        while (row < f.height) : (row += 1) {
+            const base = @as(usize, @intCast(row)) * f.stride;
+            var col: i32 = 0;
+            while (col < f.width) : (col += 1) {
+                const byte = bmp[base + @as(usize, @intCast(col)) / 8];
+                const on = byte & (@as(u8, 0x80) >> @intCast(@mod(col, 8))) != 0;
+                fb.fillRect(cx + col * scale, y + row * scale, scale, scale, if (on) fg else bg);
+            }
+        }
+        cx += @as(i32, f.width) * scale;
+    }
+    return cx;
+}
+
+pub fn scaledWidth(s: []const u8, f: *const Font, scale: i32) i32 {
+    return @as(i32, @intCast(s.len)) * @as(i32, f.width) * scale;
+}
+
 pub fn textWidth(s: []const u8, f: *const Font) i32 {
     return @as(i32, @intCast(s.len)) * f.width;
 }

@@ -8,6 +8,7 @@ const Colour = eink.Colour;
 const draw = eink.draw;
 const sysinfo = eink.sysinfo;
 const font = eink.font;
+const wallclock = eink.clock;
 
 const usage =
     \\inky - Zig driver for the Pimoroni Inky wHAT
@@ -17,6 +18,8 @@ const usage =
     \\Commands:
     \\  probe            Report bus availability and the detected panel
     \\  status           Live system-status display (partial refresh loop)
+    \\  clock            Large clock, updated once a second
+    \\  sweep            Animated bar, refreshed as fast as the panel allows
     \\  clear            Blank the panel with a full refresh
     \\  bench            Benchmark the render path (no hardware needed)
     \\
@@ -137,6 +140,8 @@ pub fn main(init: std.process.Init) !void {
     if (std.mem.eql(u8, a.cmd, "probe")) return cmdProbe(a);
     if (std.mem.eql(u8, a.cmd, "clear")) return cmdClear(gpa, a);
     if (std.mem.eql(u8, a.cmd, "status")) return cmdStatus(gpa, a);
+    if (std.mem.eql(u8, a.cmd, "clock")) return cmdClock(gpa, a);
+    if (std.mem.eql(u8, a.cmd, "sweep")) return cmdSweep(gpa, a);
 
     std.debug.print("{s}", .{usage});
 }
@@ -399,6 +404,145 @@ fn collect(
         .temp = sysinfo.cpuTempC(),
         .load = sysinfo.loadAvg(),
     };
+}
+
+// ---------------------------------------------------------------- clock
+
+fn formatClock(buf: []u8, dt: wallclock.DateTime) []const u8 {
+    return std.fmt.bufPrint(buf, "{d:0>2}:{d:0>2}:{d:0>2}", .{ dt.hour, dt.minute, dt.second }) catch "??:??:??";
+}
+
+fn formatDate(buf: []u8, dt: wallclock.DateTime) []const u8 {
+    const months = [_][]const u8{ "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
+    const name = if (dt.month >= 1 and dt.month <= 12) months[dt.month - 1] else "???";
+    return std.fmt.bufPrint(buf, "{d} {s} {d}", .{ dt.day, name, dt.year }) catch "";
+}
+
+fn drawClock(
+    fb: *eink.Framebuffer,
+    w: i32,
+    scale: i32,
+    dt: wallclock.DateTime,
+    tbuf: []u8,
+    dbuf: []u8,
+) void {
+    const time_txt = formatClock(tbuf, dt);
+    const tx = @divTrunc(w - draw.scaledWidth(time_txt, &font.large, scale), 2);
+    _ = draw.textScaled(fb, tx, 96, time_txt, .black, .white, &font.large, scale);
+
+    const date_txt = formatDate(dbuf, dt);
+    var padded: [40]u8 = undefined;
+    const dp = std.fmt.bufPrint(&padded, "{s: ^24}", .{date_txt}) catch date_txt;
+    const dx = @divTrunc(w - draw.textWidth(dp, &font.bold), 2);
+    _ = draw.textOpaque(fb, dx, 190, dp, .black, .white, &font.bold);
+}
+
+fn cmdClock(gpa: std.mem.Allocator, a: Args) !void {
+    const opts = try buildOptions(a);
+    var dev = try eink.Display.open(gpa, opts);
+    defer dev.deinit();
+
+    var pres = try eink.Presenter.init(gpa, &dev);
+    defer pres.deinit();
+
+    const w: i32 = @intCast(dev.fb.width);
+    const scale: i32 = 3;
+
+    var tbuf: [16]u8 = undefined;
+    var dbuf: [32]u8 = undefined;
+
+    var dt = wallclock.localNow();
+    drawClock(&pres.canvas, w, scale, dt, &tbuf, &dbuf);
+    pres.prime();
+    _ = try dev.refreshFull();
+    try pres.start();
+
+    var last_second = dt.second;
+    var n: u64 = 0;
+    while (a.count == 0 or n < a.count) {
+        // Poll rather than sleeping a flat second, so the display flips on the
+        // tick instead of drifting away from it.
+        eink.sys.sleepNs(50 * std.time.ns_per_ms);
+        dt = wallclock.localNow();
+        if (dt.second == last_second) continue;
+        last_second = dt.second;
+        n += 1;
+
+        drawClock(&pres.canvas, w, scale, dt, &tbuf, &dbuf);
+
+        if (a.full_every > 0 and n % a.full_every == 0) {
+            pres.canvas.markAllDirty();
+            pres.requestFull();
+        }
+        try pres.present();
+
+        const st = pres.snapshot();
+        var pbuf: [16]u8 = undefined;
+        std.debug.print("{s}  painted={d} coalesced={d} last={d}ms\n", .{
+            formatClock(&pbuf, dt), st.painted, st.coalesced, st.last_flush_ns / std.time.ns_per_ms,
+        });
+    }
+
+    pres.waitIdle();
+    pres.stop();
+    try dev.sleep();
+}
+
+// ---------------------------------------------------------------- sweep
+
+fn cmdSweep(gpa: std.mem.Allocator, a: Args) !void {
+    const opts = try buildOptions(a);
+    var dev = try eink.Display.open(gpa, opts);
+    defer dev.deinit();
+
+    const w: i32 = @intCast(dev.fb.width);
+    const bar_x: i32 = 24;
+    const bar_y: i32 = 128;
+    const bar_w: i32 = w - 48;
+    const bar_h: i32 = 44;
+    const inner = bar_w - 4;
+
+    dev.fb.fill(.white);
+    const title = "REFRESH RATE";
+    _ = draw.textOpaque(
+        &dev.fb,
+        @divTrunc(w - draw.textWidth(title, &font.bold), 2),
+        92,
+        title,
+        .black,
+        .white,
+        &font.bold,
+    );
+    draw.rect(&dev.fb, bar_x, bar_y, bar_w, bar_h, .black);
+    dev.fb.markAllDirty();
+    _ = try dev.refreshFull();
+
+    var frames: u64 = 0;
+    var filled: i32 = 0;
+    const step: i32 = 10;
+    const t0 = eink.sys.monotonicNs();
+
+    while (a.count == 0 or frames < a.count) {
+        // Only the leading edge changes, so the dirty band stays short and the
+        // gate scan covers just the bar.
+        dev.fb.fillRect(bar_x + 2, bar_y + 2, filled, bar_h - 4, .black);
+        dev.fb.fillRect(bar_x + 2 + filled, bar_y + 2, inner - filled, bar_h - 4, .white);
+
+        const r = try dev.flush();
+        frames += 1;
+
+        const elapsed = eink.sys.monotonicNs() - t0;
+        const fps = @as(f64, @floatFromInt(frames)) /
+            (@as(f64, @floatFromInt(elapsed)) / @as(f64, @floatFromInt(std.time.ns_per_s)));
+        std.debug.print("frame {d:>4}  {d}ms  {d} regions  {d}B  {d:.2} fps\n", .{
+            frames, r.elapsed_ns / std.time.ns_per_ms, r.regions, r.bytes, fps,
+        });
+
+        filled += step;
+        if (filled > inner) filled = 0;
+    }
+
+    try dev.sleep();
 }
 
 // ---------------------------------------------------------------- bench

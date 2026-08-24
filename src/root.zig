@@ -8,6 +8,7 @@ pub const Colour = framebuffer.Colour;
 pub const Rect = framebuffer.Rect;
 
 pub const sysinfo = @import("sysinfo.zig");
+pub const clock = @import("clock.zig");
 pub const draw = @import("draw.zig");
 pub const font = @import("font.zig");
 
@@ -38,6 +39,7 @@ test {
     _ = present;
     _ = draw;
     _ = sysinfo;
+    _ = clock;
     _ = font;
     _ = eeprom;
     _ = ssd1675;
