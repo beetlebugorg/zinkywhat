@@ -145,34 +145,40 @@ pub const lut_fast_mono: Lut = .{
 /// *previous* frame turns the four groups into transition classes:
 ///
 ///   LUT0  R=0 B/W=0   was black, still black  -> no drive
-///   LUT1  R=0 B/W=1   was black, now white    -> drive toward white
-///   LUT2  R=1 B/W=0   was white, now black    -> drive toward black
+///   LUT1  R=0 B/W=1   was black, now white    -> reset, then drive white
+///   LUT2  R=1 B/W=0   was white, now black    -> reset, then drive black
 ///   LUT3  R=1 B/W=1   was white, still white  -> no drive
 ///
 /// (RAM(BW) holds 1 for white and 0 for black, per the 0x24 description.)
 ///
-/// Each transition runs in two phases. Phase 0 drives briefly *against* the
-/// target, which unsticks pigment that has settled; phase 1 then drives to the
-/// target for much longer. Driving straight to the target in one step leaves
-/// large solid areas incompletely cleared, which shows up as the previous
-/// glyph faintly under the new one. The vendor waveform does the same thing,
-/// but to every pixel on the panel -- here only pixels that actually changed
-/// are touched, so unchanged content never accumulates residue.
+/// The phase structure copies `lut_black`, which is worth understanding before
+/// changing anything here. The vendor table spends its first two phases
+/// flashing a pixel fully black and then fully white, and only afterwards
+/// applies a fairly short drive toward the colour it actually wants. The flash
+/// is not decoration: pigment that has been sitting in one state needs to be
+/// dislodged before a short drive can place it accurately. Skipping it leaves
+/// large solid areas half-erased, which reads as the previous glyph showing
+/// through the new one.
+///
+/// So phases 0 and 1 reset, and phase 2 differentiates. The difference from
+/// the vendor table is who it happens to: LUT0 and LUT3 stay idle throughout,
+/// so pixels that did not change are never driven and never accumulate
+/// anything to clear.
 pub const lut_differential_mono: Lut = .{
     // LUT0 - unchanged black: idle.
     0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000,
-    // LUT1 - black to white: kick toward black (B/VSH1), then drive white (A/VSL).
-    0b00010000, 0b10000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000,
-    // LUT2 - white to black: kick toward white (A/VSL), then drive black (B/VSH1).
-    0b10000000, 0b00010000, 0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000,
+    // LUT1 - black to white: reset black (B), reset white (A), drive white (A).
+    0b00010000, 0b10000000, 0b10000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000,
+    // LUT2 - white to black: reset black (B), reset white (A), drive black (B).
+    0b00010000, 0b10000000, 0b00010000, 0b00000000, 0b00000000, 0b00000000, 0b00000000,
     // LUT3 - unchanged white: idle.
     0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000,
     // LUT4 - VCOM: held at DCVCOM.
     0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000,
     // TP[A], TP[B], TP[C], TP[D], RP. Run count is RP + 1.
-    0x04, 0x04, 0x00, 0x00, 0x01, // phase 0: short kick
-    0x0C, 0x0C, 0x00, 0x00, 0x05, // phase 1: settle on the target
-    0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x10, 0x00, 0x00, 0x02, // phase 0: flash black
+    0x10, 0x00, 0x00, 0x00, 0x02, // phase 1: flash white
+    0x08, 0x08, 0x00, 0x00, 0x08, // phase 2: settle on the target
     0x00, 0x00, 0x00, 0x00, 0x00,
     0x00, 0x00, 0x00, 0x00, 0x00,
     0x00, 0x00, 0x00, 0x00, 0x00,

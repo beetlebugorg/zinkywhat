@@ -33,6 +33,7 @@ const usage =
     \\  --colour C       Force black, red or yellow (with --controller)
     \\  --cs MODE        hardware (default) or gpio; gpio needs dtoverlay=spi0-0cs
     \\  --waveform W     fast (default, ghosts) or quality (vendor waveform, banded)
+    \\  --scale N        clock digit scale (default 3); smaller updates faster and cleaner
     \\
 ;
 
@@ -47,6 +48,7 @@ const Args = struct {
     colour: []const u8 = "black",
     cs: []const u8 = "hardware",
     waveform: []const u8 = "fast",
+    scale: i32 = 3,
 };
 
 fn parseArgs(argv: []const []const u8) !Args {
@@ -71,6 +73,9 @@ fn parseArgs(argv: []const []const u8) !Args {
             i += 1;
         } else if (std.mem.eql(u8, arg, "--full-every")) {
             a.full_every = try std.fmt.parseInt(u64, next orelse return error.MissingValue, 10);
+            i += 1;
+        } else if (std.mem.eql(u8, arg, "--scale")) {
+            a.scale = try std.fmt.parseInt(i32, next orelse return error.MissingValue, 10);
             i += 1;
         } else if (std.mem.eql(u8, arg, "--waveform")) {
             a.waveform = next orelse return error.MissingValue;
@@ -446,7 +451,7 @@ fn cmdClock(gpa: std.mem.Allocator, a: Args) !void {
     defer pres.deinit();
 
     const w: i32 = @intCast(dev.fb.width);
-    const scale: i32 = 3;
+    const scale: i32 = a.scale;
 
     var tbuf: [16]u8 = undefined;
     var dbuf: [32]u8 = undefined;
