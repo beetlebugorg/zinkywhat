@@ -6,7 +6,7 @@ sidebar_position: 3
 
 # Drawing and fonts
 
-`eink.draw` has text and simple shapes. Everything goes through `setPixel`, so
+`zinkywhat.draw` has text and simple shapes. Everything goes through `setPixel`, so
 change tracking stays exact no matter what you draw.
 
 ## Text

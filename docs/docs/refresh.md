@@ -1,7 +1,7 @@
 ---
 id: refresh
 title: How refreshing works
-sidebar_position: 6
+sidebar_position: 7
 ---
 
 # How refreshing works
@@ -19,7 +19,7 @@ between black and white a few times before settling it, which shakes the
 pigment loose and stops old images from lingering. That flash is why a full
 repaint looks like it is blinking, and it is also what makes the result clean.
 
-## What zig-eink does instead
+## What zinkywhat does instead
 
 Three things, stacking up.
 
@@ -35,7 +35,7 @@ an update takes depends on how many rows are scanned, a small band is much
 quicker than a full screen.
 
 **It lets the controller compare frames.** On a black-and-white panel there is a
-spare memory plane, normally used for red. zig-eink fills it with the previous
+spare memory plane, normally used for red. zinkywhat fills it with the previous
 picture. The controller then knows, per pixel, whether it went from black to
 white, white to black, or did not change — and leaves the unchanged ones alone
 entirely. Pixels that do not move do not accumulate residue.
@@ -71,7 +71,7 @@ involved, so a couple of lines of text is far cheaper than the whole screen.
 Right for a dashboard that updates every few minutes.
 
 ```zig
-var dev = try eink.Display.open(gpa, .{ .refresh_mode = .quality });
+var dev = try zinkywhat.Display.open(gpa, .{ .refresh_mode = .quality });
 ```
 
 or `--waveform quality` on the command line.

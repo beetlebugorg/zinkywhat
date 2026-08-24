@@ -1,6 +1,9 @@
-//! Zig driver for the Pimoroni Inky wHAT (400x300 tri-colour e-paper).
+//! zinkywhat - a Zig driver for the Pimoroni Inky wHAT (400x300 e-paper).
 
 const std = @import("std");
+
+/// Kept in step with build.zig.zon and the release tag; CI checks all three.
+pub const version = "0.1.0";
 
 pub const framebuffer = @import("framebuffer.zig");
 pub const Framebuffer = framebuffer.Framebuffer;
@@ -9,6 +12,8 @@ pub const Rect = framebuffer.Rect;
 
 pub const sysinfo = @import("sysinfo.zig");
 pub const clock = @import("clock.zig");
+pub const png = @import("png.zig");
+pub const image = @import("image.zig");
 pub const draw = @import("draw.zig");
 pub const font = @import("font.zig");
 
@@ -40,6 +45,8 @@ test {
     _ = draw;
     _ = sysinfo;
     _ = clock;
+    _ = png;
+    _ = image;
     _ = font;
     _ = eeprom;
     _ = ssd1675;

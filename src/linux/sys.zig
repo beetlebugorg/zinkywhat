@@ -41,6 +41,37 @@ pub fn open(path: []const u8, flags: linux.O) Error!fd_t {
     };
 }
 
+pub const wronly_create: linux.O = .{ .ACCMODE = .WRONLY, .CREAT = true, .TRUNC = true, .CLOEXEC = true };
+
+/// Creates or truncates a file for writing.
+pub fn create(path: []const u8) Error!fd_t {
+    var buf: [256]u8 = undefined;
+    if (path.len >= buf.len) return Error.PathTooLong;
+    @memcpy(buf[0..path.len], path);
+    buf[path.len] = 0;
+
+    const rc = linux.open(@ptrCast(&buf), wronly_create, 0o644);
+    return switch (linux.errno(rc)) {
+        .SUCCESS => @intCast(rc),
+        else => |e| mapOpenErrno(e),
+    };
+}
+
+pub fn writeAll(fd: fd_t, bytes: []const u8) Error!void {
+    var off: usize = 0;
+    while (off < bytes.len) {
+        const rc = linux.write(fd, bytes.ptr + off, bytes.len - off);
+        switch (linux.errno(rc)) {
+            .SUCCESS => {
+                if (rc == 0) return Error.ReadFailed;
+                off += rc;
+            },
+            .INTR => {},
+            else => return Error.ReadFailed,
+        }
+    }
+}
+
 pub fn close(fd: fd_t) void {
     _ = linux.close(fd);
 }
@@ -61,6 +92,25 @@ pub fn readSmallFile(path: []const u8, buf: []u8) ?[]const u8 {
     const n = read(fd, buf) catch return null;
     if (n == 0) return null;
     return std.mem.trim(u8, buf[0..n], " \t\r\n");
+}
+
+/// Reads a whole file into freshly allocated memory. `max` caps the size, so a
+/// mistaken path cannot exhaust memory.
+pub fn readFileAlloc(allocator: std.mem.Allocator, path: []const u8, max: usize) ![]u8 {
+    const fd = try open(path, rdonly);
+    defer close(fd);
+
+    var list: std.ArrayList(u8) = .empty;
+    errdefer list.deinit(allocator);
+
+    var chunk: [64 * 1024]u8 = undefined;
+    while (true) {
+        const n = try read(fd, &chunk);
+        if (n == 0) break;
+        if (list.items.len + n > max) return Error.ReadFailed;
+        try list.appendSlice(allocator, chunk[0..n]);
+    }
+    return list.toOwnedSlice(allocator);
 }
 
 /// struct statfs as the arm64 kernel defines it (identical to statfs64).

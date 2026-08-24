@@ -1,7 +1,7 @@
 ---
 id: panels
 title: Supported panels
-sidebar_position: 5
+sidebar_position: 6
 ---
 
 # Supported panels
@@ -16,7 +16,7 @@ sidebar_position: 5
 ## How detection works
 
 Every Inky board carries a small ID chip on the I²C bus at address `0x50`. It
-holds the panel size, its colour, and a variant number. zig-eink reads it when
+holds the panel size, its colour, and a variant number. zinkywhat reads it when
 you open the display and configures the matching controller.
 
 This matters because the wHAT quietly changed controller partway through its
@@ -38,7 +38,7 @@ If I²C is switched off, or the chip does not answer, tell the driver what it is
 looking at:
 
 ```zig
-var dev = try eink.Display.open(gpa, .{
+var dev = try zinkywhat.Display.open(gpa, .{
     .force = .{
         .controller = .ssd1675,
         .width = 400,
@@ -61,7 +61,7 @@ The fast refresh modes only apply to black-and-white panels.
 A colour panel has to move two kinds of ink particle to different places, which
 takes a long and carefully shaped waveform. There is no shortcut, and Pimoroni
 recommend not refreshing colour panels more often than about once every three
-minutes to avoid wearing them out. On those panels zig-eink always uses the
+minutes to avoid wearing them out. On those panels zinkywhat always uses the
 manufacturer's waveform.
 
 Check what you have at runtime:

@@ -1,0 +1,71 @@
+name: Docs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/**"
+      - "src/**"
+      - ".github/workflows/docs.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Allow one concurrent deployment; cancel in-progress runs.
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Zig
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.16.0
+
+      # The screenshots in the docs are rendered by the driver itself rather
+      # than committed by hand, so they cannot drift from what the code draws.
+      # `preview` needs no panel attached.
+      - name: Render screenshots
+        run: |
+          zig build -Doptimize=ReleaseFast
+          mkdir -p docs/docs/img
+          ./zig-out/bin/inky preview status --png docs/docs/img/status.png --png-scale 2
+          ./zig-out/bin/inky preview clock  --png docs/docs/img/clock.png  --png-scale 2
+          ./zig-out/bin/inky preview sweep  --png docs/docs/img/sweep.png  --png-scale 2
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "20"
+
+      # No committed lockfile, so `npm install` (not `npm ci`). The site is
+      # content-only.
+      - name: Install
+        working-directory: docs
+        run: npm install
+
+      - name: Build
+        working-directory: docs
+        run: npm run build
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: docs/build
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

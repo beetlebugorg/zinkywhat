@@ -18,6 +18,7 @@ const sidebars = {
         'api/low-level',
       ],
     },
+    'images',
     'panels',
     'refresh',
     'troubleshooting',

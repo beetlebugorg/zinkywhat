@@ -2,13 +2,14 @@
 //! hardware-free benchmark of the render path.
 
 const std = @import("std");
-const eink = @import("eink");
+const eink = @import("zinkywhat");
 
 const Colour = eink.Colour;
 const draw = eink.draw;
 const sysinfo = eink.sysinfo;
 const font = eink.font;
 const wallclock = eink.clock;
+const image = eink.image;
 
 const usage =
     \\inky - Zig driver for the Pimoroni Inky wHAT
@@ -20,7 +21,10 @@ const usage =
     \\  status           Live system-status display (partial refresh loop)
     \\  clock            Large clock, updated once a second
     \\  sweep            Animated bar, refreshed as fast as the panel allows
+    \\  image FILE       Show a PNG or Netpbm image
+    \\  preview WHAT     Render status/clock/sweep to a PNG; no panel needed
     \\  clear            Blank the panel with a full refresh
+    \\  version          Print the version
     \\  bench            Benchmark the render path (no hardware needed)
     \\
     \\Options:
@@ -34,6 +38,10 @@ const usage =
     \\  --cs MODE        hardware (default) or gpio; gpio needs dtoverlay=spi0-0cs
     \\  --waveform W     fast (default, ghosts) or quality (vendor waveform, banded)
     \\  --scale N        clock digit scale (default 3); smaller updates faster and cleaner
+    \\  --png FILE       Also write the finished frame to FILE as a PNG
+    \\  --png-scale N    Magnify the exported PNG by N (default 1)
+    \\  --fit MODE       contain (default), cover, stretch or none
+    \\  --dither MODE    floyd (default), atkinson or none
     \\  --tgate N        gate line width (default 4); lower is faster, may drive weakly
     \\  --dummy N        dummy line periods per frame (default 7)
     \\
@@ -41,6 +49,7 @@ const usage =
 
 const Args = struct {
     cmd: []const u8 = "probe",
+    arg: []const u8 = "",
     spi: []const u8 = "/dev/spidev0.0",
     i2c: []const u8 = "/dev/i2c-1",
     interval_ms: u64 = 1000,
@@ -52,6 +61,10 @@ const Args = struct {
     waveform: []const u8 = "fast",
     scale: i32 = 3,
     tgate: ?u8 = null,
+    png_out: []const u8 = "",
+    fit: []const u8 = "contain",
+    dither: []const u8 = "floyd",
+    png_scale: u32 = 1,
     dummy: ?u8 = null,
 };
 
@@ -99,6 +112,20 @@ fn parseArgs(argv: []const []const u8) !Args {
         } else if (std.mem.eql(u8, arg, "--colour") or std.mem.eql(u8, arg, "--color")) {
             a.colour = next orelse return error.MissingValue;
             i += 1;
+        } else if (std.mem.eql(u8, arg, "--png")) {
+            a.png_out = next orelse return error.MissingValue;
+            i += 1;
+        } else if (std.mem.eql(u8, arg, "--fit")) {
+            a.fit = next orelse return error.MissingValue;
+            i += 1;
+        } else if (std.mem.eql(u8, arg, "--dither")) {
+            a.dither = next orelse return error.MissingValue;
+            i += 1;
+        } else if (std.mem.eql(u8, arg, "--png-scale")) {
+            a.png_scale = try std.fmt.parseInt(u32, next orelse return error.MissingValue, 10);
+            i += 1;
+        } else if (!std.mem.startsWith(u8, arg, "--")) {
+            a.arg = arg;
         } else {
             std.debug.print("unknown option: {s}\n", .{arg});
             return error.UnknownOption;
@@ -153,12 +180,18 @@ pub fn main(init: std.process.Init) !void {
         return;
     };
 
+    if (std.mem.eql(u8, a.cmd, "version")) {
+        std.debug.print("zinkywhat {s}\n", .{eink.version});
+        return;
+    }
     if (std.mem.eql(u8, a.cmd, "bench")) return cmdBench(gpa);
     if (std.mem.eql(u8, a.cmd, "probe")) return cmdProbe(a);
     if (std.mem.eql(u8, a.cmd, "clear")) return cmdClear(gpa, a);
     if (std.mem.eql(u8, a.cmd, "status")) return cmdStatus(gpa, a);
     if (std.mem.eql(u8, a.cmd, "clock")) return cmdClock(gpa, a);
     if (std.mem.eql(u8, a.cmd, "sweep")) return cmdSweep(gpa, a);
+    if (std.mem.eql(u8, a.cmd, "image")) return cmdImage(gpa, a);
+    if (std.mem.eql(u8, a.cmd, "preview")) return cmdPreview(gpa, a);
 
     std.debug.print("{s}", .{usage});
 }
@@ -421,6 +454,112 @@ fn collect(
         .temp = sysinfo.cpuTempC(),
         .load = sysinfo.loadAvg(),
     };
+}
+
+// ---------------------------------------------------------------- images
+
+fn parseFit(s: []const u8) image.Fit {
+    if (std.mem.eql(u8, s, "cover")) return .cover;
+    if (std.mem.eql(u8, s, "stretch")) return .stretch;
+    if (std.mem.eql(u8, s, "none")) return .none;
+    return .contain;
+}
+
+fn parseDither(s: []const u8) image.Dither {
+    if (std.mem.eql(u8, s, "atkinson")) return .atkinson;
+    if (std.mem.eql(u8, s, "none")) return .none;
+    return .floyd_steinberg;
+}
+
+fn savePng(gpa: std.mem.Allocator, fb: *const eink.Framebuffer, a: Args) !void {
+    if (a.png_out.len == 0) return;
+    try image.writePng(gpa, fb, a.png_out, .{ .scale = a.png_scale });
+    std.debug.print("wrote {s}\n", .{a.png_out});
+}
+
+fn cmdImage(gpa: std.mem.Allocator, a: Args) !void {
+    if (a.arg.len == 0) {
+        std.debug.print("usage: inky image FILE [--fit MODE] [--dither MODE]\n", .{});
+        return;
+    }
+
+    const opts = try buildOptions(a);
+    var dev = try eink.Display.open(gpa, opts);
+    defer dev.deinit();
+
+    var img = try image.load(gpa, a.arg);
+    defer img.deinit();
+
+    std.debug.print("{s}: {d}x{d} -> {d}x{d}\n", .{
+        a.arg, img.width, img.height, dev.fb.width, dev.fb.height,
+    });
+
+    dev.fb.fill(.white);
+    try image.draw(gpa, &dev.fb, &img, .{
+        .fit = parseFit(a.fit),
+        .dither = parseDither(a.dither),
+        .use_accent = dev.variant.hasAccent(),
+        .accent_rgb = if (dev.variant.accent == .yellow)
+            .{ 255, 255, 0 }
+        else
+            .{ 255, 0, 0 },
+    });
+
+    // A photograph changes almost every pixel, so a full refresh is both the
+    // honest choice and no slower than a partial one would be.
+    dev.fb.markAllDirty();
+    const r = try dev.refreshFull();
+    std.debug.print("shown in {d} ms\n", .{r.elapsed_ns / std.time.ns_per_ms});
+
+    try savePng(gpa, &dev.fb, a);
+    try dev.sleep();
+}
+
+/// Renders a screen to a PNG without touching the panel, so documentation and
+/// checks work anywhere.
+fn cmdPreview(gpa: std.mem.Allocator, a: Args) !void {
+    var fb = try eink.Framebuffer.init(gpa, 400, 300);
+    defer fb.deinit();
+    fb.fill(.white);
+
+    const what = if (a.arg.len == 0) "status" else a.arg;
+
+    if (std.mem.eql(u8, what, "status")) {
+        var cpu = sysinfo.CpuSampler{};
+        var b: [6][32]u8 = undefined;
+        var m = collect(&cpu, &b[0], &b[1], &b[2], &b[3], &b[4], &b[5]);
+        m.cpu = 0.37;
+        renderStatus(&fb, m);
+        drawFooter(&fb, .{ .painted = 12, .bytes_sent = 1488 });
+    } else if (std.mem.eql(u8, what, "clock")) {
+        var tbuf: [16]u8 = undefined;
+        var dbuf: [32]u8 = undefined;
+        drawClock(&fb, 400, a.scale, wallclock.localNow(), &tbuf, &dbuf);
+    } else if (std.mem.eql(u8, what, "sweep")) {
+        const title = "REFRESH RATE";
+        _ = draw.textOpaque(
+            &fb,
+            @divTrunc(400 - draw.textWidth(title, &font.bold), 2),
+            92,
+            title,
+            .black,
+            .white,
+            &font.bold,
+        );
+        draw.rect(&fb, 24, 128, 352, 44, .black);
+        fb.fillRect(26, 130, 140, 40, .black);
+    } else if (std.mem.eql(u8, what, "image")) {
+        if (a.png_out.len == 0 or a.fit.len == 0) {}
+        std.debug.print("preview image needs a source; use: inky preview image FILE\n", .{});
+        return;
+    } else {
+        std.debug.print("unknown preview: {s} (status, clock, sweep)\n", .{what});
+        return;
+    }
+
+    const out = if (a.png_out.len == 0) "preview.png" else a.png_out;
+    try image.writePng(gpa, &fb, out, .{ .scale = a.png_scale });
+    std.debug.print("wrote {s}\n", .{out});
 }
 
 // ---------------------------------------------------------------- clock

@@ -12,7 +12,7 @@ gives you a framebuffer to draw into.
 ## Opening
 
 ```zig
-var dev = try eink.Display.open(gpa, .{});
+var dev = try zinkywhat.Display.open(gpa, .{});
 defer dev.deinit();
 ```
 
@@ -33,7 +33,7 @@ Detection reads the panel's ID chip over I²C. If I²C is off, or you have a boa
 without one, supply `force` yourself:
 
 ```zig
-var dev = try eink.Display.open(gpa, .{
+var dev = try zinkywhat.Display.open(gpa, .{
     .force = .{ .controller = .ssd1675, .accent = .black_only },
 });
 ```

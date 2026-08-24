@@ -10,7 +10,7 @@ One byte per pixel, plus a record of what changed. `Display` owns one as
 `dev.fb`; you can also make your own.
 
 ```zig
-var fb = try eink.Framebuffer.init(gpa, 400, 300);
+var fb = try zinkywhat.Framebuffer.init(gpa, 400, 300);
 defer fb.deinit();
 ```
 
@@ -48,11 +48,11 @@ fb.clearDirty();     // forget what changed
 merged downwards where consecutive rows match.
 
 ```zig
-var rects: std.ArrayList(eink.Rect) = .empty;
+var rects: std.ArrayList(zinkywhat.Rect) = .empty;
 defer rects.deinit(gpa);
 _ = try fb.collectRegions(gpa, &rects);
 
-const box = eink.Framebuffer.boundingBox(rects.items);
+const box = zinkywhat.Framebuffer.boundingBox(rects.items);
 ```
 
 `Rect` covers a range of pixels, with `x0` and `x1` snapped to cell edges:

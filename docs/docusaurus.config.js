@@ -3,14 +3,14 @@ import {themes as prismThemes} from 'prism-react-renderer';
 
 /** @type {import('@docusaurus/types').Config} */
 const config = {
-  title: 'zig-eink',
+  title: 'zinkywhat',
   tagline: 'A fast, dependency-free driver for the Pimoroni Inky wHAT.',
 
   url: 'https://beetlebugorg.github.io',
-  baseUrl: '/zig-eink/',
+  baseUrl: '/zinkywhat/',
 
   organizationName: 'beetlebugorg',
-  projectName: 'zig-eink',
+  projectName: 'zinkywhat',
 
   onBrokenLinks: 'warn',
 
@@ -33,7 +33,7 @@ const config = {
         docs: {
           routeBasePath: '/',
           sidebarPath: './sidebars.js',
-          editUrl: 'https://github.com/beetlebugorg/zig-eink/tree/main/docs/',
+          editUrl: 'https://github.com/beetlebugorg/zinkywhat/tree/main/docs/',
         },
         blog: false,
       }),
@@ -42,10 +42,10 @@ const config = {
 
   themeConfig: {
     navbar: {
-      title: 'zig-eink',
+      title: 'zinkywhat',
       items: [
         {
-          href: 'https://github.com/beetlebugorg/zig-eink',
+          href: 'https://github.com/beetlebugorg/zinkywhat',
           label: 'GitHub',
           position: 'right',
         },

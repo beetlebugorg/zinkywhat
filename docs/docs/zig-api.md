@@ -6,10 +6,10 @@ sidebar_position: 4
 
 # API reference
 
-Everything is reached through the `eink` module:
+Everything is reached through the `zinkywhat` module:
 
 ```zig
-const eink = @import("eink");
+const zinkywhat = @import("zinkywhat");
 ```
 
 ## The shape of it
@@ -29,13 +29,13 @@ Most programs open a `Display`, draw into its `fb`, and call `flush`.
 
 ```zig
 // Open the panel; detects which one it is.
-var dev = try eink.Display.open(gpa, .{});
+var dev = try zinkywhat.Display.open(gpa, .{});
 defer dev.deinit();
 
 // Draw into its framebuffer.
 dev.fb.fill(.white);
 dev.fb.fillRect(10, 10, 100, 40, .black);
-_ = eink.draw.textOpaque(&dev.fb, 20, 20, "hi", .white, .black, &eink.font.bold);
+_ = zinkywhat.draw.textOpaque(&dev.fb, 20, 20, "hi", .white, .black, &zinkywhat.font.bold);
 
 // Send it.
 _ = try dev.refreshFull();   // clean, slow, whole panel
@@ -47,18 +47,18 @@ try dev.sleep();             // power down; picture stays
 
 | Name | What it is |
 |---|---|
-| `eink.Display` | The panel |
-| `eink.Framebuffer` | Pixels and change tracking |
-| `eink.Colour` | `.white`, `.black`, `.accent` |
-| `eink.Rect` | A rectangle of changed pixels |
-| `eink.Presenter` | Background updates and frame merging |
-| `eink.draw` | Text, lines, rectangles |
-| `eink.font` | `regular`, `bold`, `large` |
-| `eink.clock` | Wall-clock time with the system timezone |
-| `eink.sysinfo` | CPU, memory, disk, temperature readings |
-| `eink.Bus` | SPI and GPIO transport |
-| `eink.eeprom` | Panel ID chip |
-| `eink.ssd1675`, `eink.ssd1683` | Controller command sets |
+| `zinkywhat.Display` | The panel |
+| `zinkywhat.Framebuffer` | Pixels and change tracking |
+| `zinkywhat.Colour` | `.white`, `.black`, `.accent` |
+| `zinkywhat.Rect` | A rectangle of changed pixels |
+| `zinkywhat.Presenter` | Background updates and frame merging |
+| `zinkywhat.draw` | Text, lines, rectangles |
+| `zinkywhat.font` | `regular`, `bold`, `large` |
+| `zinkywhat.clock` | Wall-clock time with the system timezone |
+| `zinkywhat.sysinfo` | CPU, memory, disk, temperature readings |
+| `zinkywhat.Bus` | SPI and GPIO transport |
+| `zinkywhat.eeprom` | Panel ID chip |
+| `zinkywhat.ssd1675`, `zinkywhat.ssd1683` | Controller command sets |
 
 ## Colours
 

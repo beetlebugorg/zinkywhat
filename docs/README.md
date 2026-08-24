@@ -1,6 +1,6 @@
-# zig-eink documentation
+# zinkywhat documentation
 
-Source for the zig-eink documentation site, built with
+Source for the zinkywhat documentation site, built with
 [Docusaurus](https://docusaurus.io/).
 
 ## Develop

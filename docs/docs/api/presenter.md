@@ -18,7 +18,7 @@ newest picture.
 ## Using it
 
 ```zig
-var pres = try eink.Presenter.init(gpa, &dev);
+var pres = try zinkywhat.Presenter.init(gpa, &dev);
 defer pres.deinit();
 
 // Draw the first frame and sync it, then start clean.

@@ -15,7 +15,7 @@ own, or a display this driver does not know about.
 chip-select and busy.
 
 ```zig
-var bus = try eink.Bus.init("/dev/spidev0.0", 488_000, .{});
+var bus = try zinkywhat.Bus.init("/dev/spidev0.0", 488_000, .{});
 defer bus.deinit();
 
 try bus.hardReset();
@@ -47,7 +47,7 @@ drives it by hand and needs the pin freed with `dtoverlay=spi0-0cs`.
 
 ## Controllers
 
-`eink.ssd1675` and `eink.ssd1683` hold the command sets and waveform tables.
+`zinkywhat.ssd1675` and `zinkywhat.ssd1683` hold the command sets and waveform tables.
 Both expose the same shape:
 
 ```zig
@@ -83,8 +83,8 @@ See [How refreshing works](../refresh.md).
 ## Panel ID chip
 
 ```zig
-var raw: [eink.eeprom.RECORD_LEN]u8 = undefined;
-if (try eink.eeprom.read("/dev/i2c-1", &raw)) |info| {
+var raw: [zinkywhat.eeprom.RECORD_LEN]u8 = undefined;
+if (try zinkywhat.eeprom.read("/dev/i2c-1", &raw)) |info| {
     std.debug.print("{s} {d}x{d} {s}\n", .{
         info.variantName(), info.width, info.height, @tagName(info.controller()),
     });
@@ -95,6 +95,6 @@ Returns `null` when nothing answers, which is normal on boards without one.
 
 ## Kernel access
 
-`eink.gpio`, `eink.spidev`, `eink.i2c` and `eink.sys` wrap the character devices
-and syscalls. `eink.gpio.Chip.openHeader()` finds the controller that owns the
+`zinkywhat.gpio`, `zinkywhat.spidev`, `zinkywhat.i2c` and `zinkywhat.sys` wrap the character devices
+and syscalls. `zinkywhat.gpio.Chip.openHeader()` finds the controller that owns the
 40-pin header by name, so BCM pin numbers work the same on every Pi generation.

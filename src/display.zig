@@ -279,7 +279,6 @@ pub const Display = struct {
         self.analog_on = false;
     }
 
-
     /// Points the gate scan at `y0..y0+count-1`, or the whole panel.
     fn setGateRange(self: *Display, y0: u16, count: u16) !void {
         if (self.variant.controller != .ssd1675) return;

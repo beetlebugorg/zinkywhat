@@ -5,23 +5,23 @@ slug: /
 sidebar_position: 1
 ---
 
-# zig-eink
+# zinkywhat
 
-**zig-eink** drives the Pimoroni Inky wHAT, a 400×300 e-paper display for the
+**zinkywhat** drives the Pimoroni Inky wHAT, a 400×300 e-paper display for the
 Raspberry Pi, from Zig. It talks to the kernel directly through `spidev`, the
 GPIO character device and `i2c-dev`. There is nothing else to install.
 
 The point of it is speed. Repainting the whole panel takes about seven seconds,
 because e-paper moves real ink and the manufacturer's waveform deliberately
 flashes every pixel to keep the picture clean. Most of that work is wasted when
-only a few characters changed. zig-eink keeps track of what you drew, sends only
+only a few characters changed. zinkywhat keeps track of what you drew, sends only
 the bytes that differ, and asks the display controller to drive only the rows
 involved. Small updates land in under a third of a second.
 
 ## What you get
 
 - **Automatic panel detection.** The wHAT shipped with two different display
-  controllers. zig-eink reads the panel's ID chip and configures the right one.
+  controllers. zinkywhat reads the panel's ID chip and configures the right one.
 - **A framebuffer that tracks changes.** Draw whatever you like; only what
   actually changed is sent.
 - **Drawing that never blocks.** A background worker owns the display, so your

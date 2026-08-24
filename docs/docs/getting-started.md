@@ -15,7 +15,7 @@ sidebar_position: 2
 ## Enable the buses
 
 SPI carries the picture. I²C is used once at startup to read the panel's ID
-chip, which is how zig-eink knows what it is talking to.
+chip, which is how zinkywhat knows what it is talking to.
 
 ```sh
 sudo raspi-config nonint do_spi 0
@@ -56,15 +56,15 @@ Add the module in `build.zig`, then:
 
 ```zig
 const std = @import("std");
-const eink = @import("eink");
+const zinkywhat = @import("zinkywhat");
 
 pub fn main(init: std.process.Init) !void {
-    var dev = try eink.Display.open(init.gpa, .{});
+    var dev = try zinkywhat.Display.open(init.gpa, .{});
     defer dev.deinit();
 
     dev.fb.fill(.white);
-    _ = eink.draw.textOpaque(
-        &dev.fb, 20, 100, "hello", .black, .white, &eink.font.large,
+    _ = zinkywhat.draw.textOpaque(
+        &dev.fb, 20, 100, "hello", .black, .white, &zinkywhat.font.large,
     );
 
     dev.fb.markAllDirty();
@@ -82,8 +82,8 @@ After that first full repaint, use `flush`. It sends only what changed:
 
 ```zig
 while (true) {
-    _ = eink.draw.textOpaque(
-        &dev.fb, 20, 100, timeString(), .black, .white, &eink.font.large,
+    _ = zinkywhat.draw.textOpaque(
+        &dev.fb, 20, 100, timeString(), .black, .white, &zinkywhat.font.large,
     );
     _ = try dev.flush();
 }
@@ -102,7 +102,7 @@ If you want to draw continuously without waiting for the display, use a
 merges any that pile up while the panel is busy.
 
 ```zig
-var pres = try eink.Presenter.init(gpa, &dev);
+var pres = try zinkywhat.Presenter.init(gpa, &dev);
 defer pres.deinit();
 
 drawEverything(&pres.canvas);

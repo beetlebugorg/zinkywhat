@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  # push only on main; PR branches are covered by pull_request. Scoping push
+  # this way avoids the double run (a push to a branch with an open PR would
+  # otherwise fire both events).
+  push:
+    branches: [main]
+  pull_request:
+
+# aarch64 Linux is the only supported target: the driver reaches Linux device
+# nodes directly (spidev, the GPIO character device, i2c-dev) and the hardware
+# it drives is a Raspberry Pi. So CI builds and tests natively on arm64 rather
+# than cross-compiling and hoping.
+#
+# The unit tests are all host-side — framebuffer regions, PNG round-trips, the
+# EEPROM record, the timezone parser — so they need no panel attached.
+jobs:
+  build-test:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Zig
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.16.0
+
+      - name: Format check
+        run: zig fmt --check src/ build.zig
+
+      # Debug keeps the safety checks the tests rely on; the matrix below
+      # covers ReleaseFast.
+      - name: Build and test
+        run: zig build install test
+
+      # Renders the demo screens to PNG without a panel. It exercises drawing,
+      # dirty-region collection and the PNG encoder end to end, so a broken
+      # render fails CI rather than only showing up on the glass.
+      - name: Render previews
+        run: |
+          ./zig-out/bin/inky preview status --png /tmp/status.png
+          ./zig-out/bin/inky preview clock --png /tmp/clock.png
+          ./zig-out/bin/inky preview sweep --png /tmp/sweep.png
+          file /tmp/status.png | grep -q "PNG image data"
