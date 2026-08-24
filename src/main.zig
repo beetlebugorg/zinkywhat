@@ -34,6 +34,8 @@ const usage =
     \\  --cs MODE        hardware (default) or gpio; gpio needs dtoverlay=spi0-0cs
     \\  --waveform W     fast (default, ghosts) or quality (vendor waveform, banded)
     \\  --scale N        clock digit scale (default 3); smaller updates faster and cleaner
+    \\  --tgate N        gate line width (default 4); lower is faster, may drive weakly
+    \\  --dummy N        dummy line periods per frame (default 7)
     \\
 ;
 
@@ -49,6 +51,8 @@ const Args = struct {
     cs: []const u8 = "hardware",
     waveform: []const u8 = "fast",
     scale: i32 = 3,
+    tgate: ?u8 = null,
+    dummy: ?u8 = null,
 };
 
 fn parseArgs(argv: []const []const u8) !Args {
@@ -73,6 +77,12 @@ fn parseArgs(argv: []const []const u8) !Args {
             i += 1;
         } else if (std.mem.eql(u8, arg, "--full-every")) {
             a.full_every = try std.fmt.parseInt(u64, next orelse return error.MissingValue, 10);
+            i += 1;
+        } else if (std.mem.eql(u8, arg, "--tgate")) {
+            a.tgate = try std.fmt.parseInt(u8, next orelse return error.MissingValue, 10);
+            i += 1;
+        } else if (std.mem.eql(u8, arg, "--dummy")) {
+            a.dummy = try std.fmt.parseInt(u8, next orelse return error.MissingValue, 10);
             i += 1;
         } else if (std.mem.eql(u8, arg, "--scale")) {
             a.scale = try std.fmt.parseInt(i32, next orelse return error.MissingValue, 10);
@@ -101,6 +111,8 @@ fn buildOptions(a: Args) !eink.display.Options {
     var opts = eink.display.Options{ .spi_path = a.spi, .i2c_path = a.i2c };
     opts.pins.cs_mode = if (std.mem.eql(u8, a.cs, "gpio")) .gpio else .hardware;
     opts.refresh_mode = if (std.mem.eql(u8, a.waveform, "quality")) .quality else .fast;
+    if (a.tgate) |t| opts.tuning.gate_line_width = t;
+    if (a.dummy) |d| opts.tuning.dummy_lines = d;
     if (a.controller) |c| {
         const ctrl: eink.eeprom.Controller = if (std.mem.eql(u8, c, "ssd1675"))
             .ssd1675

@@ -75,6 +75,22 @@ pub const Tuning = struct {
     /// Use the RED plane as a previous-frame shadow so the controller drives
     /// only pixels that actually changed. SSD1675 mono panels only.
     use_differential_partial: bool = true,
+    /// Gate line width (TGate). Lower is faster: an update costs
+    /// LUT phases * (rows + dummy_lines) * TGate. 4 is Pimoroni's value, 10 is
+    /// the power-on default. Below about 3 the source drivers may not settle.
+    gate_line_width: u8 = 0x04,
+    /// Dummy line periods per frame, in units of TGate.
+    dummy_lines: u8 = 0x07,
+    /// Leave the analog supply powered between partial updates.
+    ///
+    /// The usual 0xC7 sequence powers the charge pump up, displays, then powers
+    /// it down again, and the ramp is a fixed cost on every update regardless
+    /// of how short the waveform is. Splitting it into 0xC0 (power up), 0x04
+    /// (display) and 0x03 (power down) pays the ramp once. Costs a little idle
+    /// power while the panel is left awake.
+    keep_analog_on: bool = true,
+    /// Hold the border at VCOM during partial updates so it does not flash.
+    hold_border_on_partial: bool = true,
     /// Restrict the gate scan to the changed band. Cuts update time roughly in
     /// proportion to band height. SSD1675 only.
     restrict_gate_scan: bool = true,
@@ -123,6 +139,8 @@ pub const Display = struct {
     /// sequence, so the first update after a reset must use a LUT-loading
     /// opcode. Cleared on reset, set once an update has loaded it.
     lut_loaded: bool,
+    /// Whether the analog supply is currently powered up.
+    analog_on: bool,
     /// Which waveform table the SSD1675 currently holds. The panel keeps it
     /// across updates, so switching between the vendor and fast tables means
     /// re-uploading rather than relying on begin().
@@ -182,6 +200,7 @@ pub const Display = struct {
             .shadow = shadow,
             .awake = false,
             .lut_loaded = false,
+            .analog_on = false,
             .active_lut = null,
         };
     }
@@ -249,12 +268,15 @@ pub const Display = struct {
                     .height = self.variant.height,
                     .accent = self.accent1675(),
                     .lut_override = lut,
+                    .dummy_lines = self.tuning.dummy_lines,
+                    .gate_line_width = self.tuning.gate_line_width,
                 });
                 self.active_lut = lut;
             },
         }
         self.awake = true;
         self.lut_loaded = false;
+        self.analog_on = false;
     }
 
 
@@ -278,6 +300,14 @@ pub const Display = struct {
         }
     }
 
+    /// Powers the analog supply down if it was left up.
+    fn analogOff(self: *Display) !void {
+        if (!self.analog_on) return;
+        try ssd1675.activate(&self.bus, 0x03); // disable analog, then clock
+        try self.bus.waitBusy(self.tuning.busy_timeout_ms);
+        self.analog_on = false;
+    }
+
     fn activate(self: *Display, full: bool) !void {
         switch (self.variant.controller) {
             .ssd1683 => {
@@ -288,9 +318,22 @@ pub const Display = struct {
                     (if (full) t.full_control_1683_mono else t.fast_control_1683_mono);
                 try ssd1683.activate(&self.bus, control);
             },
-            // The SSD1675 uploads its LUT explicitly in begin(), so the same
-            // display sequence serves both full and partial updates.
-            else => try ssd1675.activate(&self.bus, self.tuning.update_control_1675),
+            else => {
+                if (!full and self.tuning.keep_analog_on) {
+                    if (!self.analog_on) {
+                        // Enable clock and analog, and leave them enabled.
+                        try ssd1675.activate(&self.bus, 0xC0);
+                        try self.bus.waitBusy(self.tuning.busy_timeout_ms);
+                        self.analog_on = true;
+                    }
+                    try ssd1675.activate(&self.bus, 0x04); // display only
+                } else {
+                    // The SSD1675 uploads its LUT explicitly in begin(), so the
+                    // same sequence serves full and partial updates.
+                    try ssd1675.activate(&self.bus, self.tuning.update_control_1675);
+                    self.analog_on = false; // 0xC7 powers the analog down again
+                }
+            },
         }
         if (full) self.lut_loaded = true;
     }
@@ -327,6 +370,7 @@ pub const Display = struct {
     /// path on tri-colour panels.
     pub fn refreshFull(self: *Display) !FlushResult {
         const t0 = sys.monotonicNs();
+        try self.analogOff();
         try self.begin(false);
         try self.ensureLut(self.desiredLut(false));
         try self.setGateRange(0, self.fb.height);
@@ -399,6 +443,11 @@ pub const Display = struct {
         if (self.tuning.restrict_gate_scan) {
             try self.setGateRange(bb.y0, bb.heightPx());
         }
+        if (self.tuning.hold_border_on_partial and self.variant.controller == .ssd1675) {
+            // Otherwise the border follows a LUT transition and flashes on
+            // every update.
+            try ssd1675.setBorder(&self.bus, ssd1675.border_hold);
+        }
         try self.setWindow(bb);
         try self.activate(needs_lut);
         try self.bus.waitBusy(self.tuning.busy_timeout_ms);
@@ -424,6 +473,7 @@ pub const Display = struct {
     /// Powers the panel down. The image persists; the next flush pays for a
     /// full re-init.
     pub fn sleep(self: *Display) !void {
+        self.analogOff() catch {};
         switch (self.variant.controller) {
             .ssd1683 => try ssd1683.sleep(&self.bus),
             else => try ssd1675.sleep(&self.bus),
@@ -431,5 +481,6 @@ pub const Display = struct {
         self.awake = false;
         self.lut_loaded = false;
         self.active_lut = null;
+        self.analog_on = false;
     }
 };

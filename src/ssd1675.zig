@@ -205,6 +205,9 @@ pub const Config = struct {
     border: Border = .white,
     /// Overrides the waveform table; used for fast/partial refreshes.
     lut_override: ?*const Lut = null,
+    /// Frame timing. See `setFrameTiming`.
+    dummy_lines: u8 = 0x07,
+    gate_line_width: u8 = 0x04,
     /// DISP_CTRL2 payload. 0xC7 runs the full enable/display/disable cycle.
     update_control: u8 = 0xC7,
 };
@@ -227,8 +230,7 @@ pub fn begin(bus: *Bus, cfg: Config) !void {
 
     try bus.cmd1(cmd.GATE_VOLTAGE, 0x17);
     try bus.cmd(cmd.SOURCE_VOLTAGE, &[_]u8{ 0x41, 0xAC, 0x32 });
-    try bus.cmd1(cmd.WRITE_DUMMY, 0x07);
-    try bus.cmd1(cmd.WRITE_GATELINE, 0x04);
+    try setFrameTiming(bus, cfg.dummy_lines, cfg.gate_line_width);
     try bus.cmd1(cmd.DATA_MODE, 0x03); // X and Y both increment
     try bus.cmd1(cmd.WRITE_VCOM, 0x3C);
 
@@ -260,6 +262,38 @@ fn borderByte(cfg: Config) u8 {
         },
     };
 }
+
+/// Sets the gate line width (TGate) and the number of dummy lines.
+///
+/// These decide how long one waveform frame takes:
+///
+///     frame = (scanned rows + dummy lines) * TGate
+///
+/// and an update is simply the LUT's total phase count multiplied by that. So
+/// halving TGate halves every update, or equivalently buys twice the waveform
+/// for the same wall-clock time. Power-on default is TGate 10 with 48 dummy
+/// lines, which the datasheet notes gives a 50 Hz frame rate; Pimoroni use 4
+/// and 7. Going lower is worth trying but leaves the source drivers less time
+/// to settle, so too small a value drives the ink weakly.
+pub fn setFrameTiming(bus: *Bus, dummy_lines: u8, gate_line_width: u8) !void {
+    try bus.cmd1(cmd.WRITE_DUMMY, dummy_lines & 0x7F);
+    try bus.cmd1(cmd.WRITE_GATELINE, gate_line_width & 0x0F);
+}
+
+/// Sets the border (VBD) waveform.
+///
+/// A[7:6] picks the mode: 00 follows a LUT transition, 01 holds a fixed level
+/// from A[5:4], 10 holds VCOM, 11 is high impedance. Following a transition is
+/// right for a full refresh, where the border should be repainted along with
+/// everything else, but during a partial update it makes the border flash on
+/// every single update. Holding VCOM puts no voltage across it, so it stays
+/// where it is.
+pub fn setBorder(bus: *Bus, value: u8) !void {
+    try bus.cmd1(cmd.WRITE_BORDER, value);
+}
+
+/// Border held at VCOM: no drive, so no flashing during partial updates.
+pub const border_hold: u8 = 0b10000000;
 
 /// Restricts the gate scan to `count` rows starting at `y0`.
 ///
