@@ -10,6 +10,8 @@ const Colour = fbuf.Colour;
 
 pub const Font = font.Font;
 
+/// Paints only the ink pixels, leaving whatever is underneath untouched.
+/// Useful for overlaying, but it cannot erase what it replaces.
 pub fn glyph(fb: *Framebuffer, x: i32, y: i32, c: u8, colour: Colour, f: *const Font) void {
     const bmp = f.glyph(c);
     var row: u8 = 0;
@@ -25,13 +27,63 @@ pub fn glyph(fb: *Framebuffer, x: i32, y: i32, c: u8, colour: Colour, f: *const 
     }
 }
 
-/// Draws `s` with the top-left of the first glyph at (x, y). Returns the x
-/// coordinate just past the last glyph.
+/// Paints the whole glyph cell, background included, so drawing over old text
+/// erases it.
+///
+/// This costs nothing extra: `setPixel` ignores writes that do not change a
+/// pixel, so background that was already the right colour never dirties a
+/// cell. Transparent text cannot erase -- a space has no set bits, so padding
+/// a string with spaces would clear nothing, and stale ink would survive in
+/// the buffer itself where no amount of diffing against the panel could
+/// remove it.
+pub fn glyphOpaque(
+    fb: *Framebuffer,
+    x: i32,
+    y: i32,
+    c: u8,
+    fg: Colour,
+    bg: Colour,
+    f: *const Font,
+) void {
+    const bmp = f.glyph(c);
+    var row: u8 = 0;
+    while (row < f.height) : (row += 1) {
+        const base = @as(usize, row) * f.stride;
+        var col: u8 = 0;
+        while (col < f.width) : (col += 1) {
+            const byte = bmp[base + col / 8];
+            const on = byte & (@as(u8, 0x80) >> @intCast(col % 8)) != 0;
+            fb.setPixel(x + col, y + row, if (on) fg else bg);
+        }
+    }
+}
+
+/// Overlay text. Returns the x coordinate just past the last glyph.
 pub fn text(fb: *Framebuffer, x: i32, y: i32, s: []const u8, colour: Colour, f: *const Font) i32 {
     var cx = x;
     for (s) |ch| {
         if (ch == '\n') continue;
         glyph(fb, cx, y, ch, colour, f);
+        cx += f.width;
+    }
+    return cx;
+}
+
+/// Text that erases what it overwrites. This is what changing values want:
+/// pad the string to a fixed width and the tail clears itself.
+pub fn textOpaque(
+    fb: *Framebuffer,
+    x: i32,
+    y: i32,
+    s: []const u8,
+    fg: Colour,
+    bg: Colour,
+    f: *const Font,
+) i32 {
+    var cx = x;
+    for (s) |ch| {
+        if (ch == '\n') continue;
+        glyphOpaque(fb, cx, y, ch, fg, bg, f);
         cx += f.width;
     }
     return cx;
@@ -102,6 +154,36 @@ test "text advances by the glyph width and dirties only its cells" {
     const bb = Framebuffer.boundingBox(rects.items).?;
     try testing.expectEqual(@as(u16, 0), bb.x0);
     try testing.expect(bb.y1 < font.regular.height);
+}
+
+test "opaque text erases what it overwrites" {
+    var fb = try Framebuffer.init(testing.allocator, 400, 300);
+    defer fb.deinit();
+
+    _ = textOpaque(&fb, 0, 0, "W", .black, .white, &font.regular);
+    try testing.expect(countInk(&fb) > 0);
+
+    _ = textOpaque(&fb, 0, 0, " ", .black, .white, &font.regular);
+    try testing.expectEqual(@as(usize, 0), countInk(&fb));
+}
+
+test "transparent text leaves stale ink in the buffer" {
+    var fb = try Framebuffer.init(testing.allocator, 400, 300);
+    defer fb.deinit();
+    _ = text(&fb, 0, 0, "W", .black, &font.regular);
+    _ = text(&fb, 0, 0, " ", .black, &font.regular);
+    // Survives in the framebuffer, so no panel-side diff could remove it.
+    try testing.expect(countInk(&fb) > 0);
+}
+
+fn countInk(fb: *const Framebuffer) usize {
+    var n: usize = 0;
+    for (0..font.regular.height) |yy| {
+        for (0..font.regular.width) |xx| {
+            if (fb.getPixel(@intCast(xx), @intCast(yy)) == .black) n += 1;
+        }
+    }
+    return n;
 }
 
 test "wide font uses multi-byte glyph rows" {

@@ -29,6 +29,7 @@ const usage =
     \\  --controller C   Force ssd1675 or ssd1683 instead of probing the EEPROM
     \\  --colour C       Force black, red or yellow (with --controller)
     \\  --cs MODE        hardware (default) or gpio; gpio needs dtoverlay=spi0-0cs
+    \\  --waveform W     fast (default, ghosts) or quality (vendor waveform, banded)
     \\
 ;
 
@@ -42,6 +43,7 @@ const Args = struct {
     controller: ?[]const u8 = null,
     colour: []const u8 = "black",
     cs: []const u8 = "hardware",
+    waveform: []const u8 = "fast",
 };
 
 fn parseArgs(argv: []const []const u8) !Args {
@@ -67,6 +69,9 @@ fn parseArgs(argv: []const []const u8) !Args {
         } else if (std.mem.eql(u8, arg, "--full-every")) {
             a.full_every = try std.fmt.parseInt(u64, next orelse return error.MissingValue, 10);
             i += 1;
+        } else if (std.mem.eql(u8, arg, "--waveform")) {
+            a.waveform = next orelse return error.MissingValue;
+            i += 1;
         } else if (std.mem.eql(u8, arg, "--cs")) {
             a.cs = next orelse return error.MissingValue;
             i += 1;
@@ -87,6 +92,7 @@ fn parseArgs(argv: []const []const u8) !Args {
 fn buildOptions(a: Args) !eink.display.Options {
     var opts = eink.display.Options{ .spi_path = a.spi, .i2c_path = a.i2c };
     opts.pins.cs_mode = if (std.mem.eql(u8, a.cs, "gpio")) .gpio else .hardware;
+    opts.refresh_mode = if (std.mem.eql(u8, a.waveform, "quality")) .quality else .fast;
     if (a.controller) |c| {
         const ctrl: eink.eeprom.Controller = if (std.mem.eql(u8, c, "ssd1675"))
             .ssd1675
@@ -235,12 +241,12 @@ fn drawRow(
     frac: f32,
     detail: []const u8,
 ) void {
-    _ = draw.text(fb, 8, y + 3, label, .black, &font.bold);
+    _ = draw.textOpaque(fb, 8, y + 3, label, .black, .white, &font.bold);
     bar(fb, BAR_X, y, BAR_W, BAR_H, frac);
     // Pad to a fixed width so shrinking text cannot leave stale pixels behind.
     var buf: [24]u8 = undefined;
     const padded = std.fmt.bufPrint(&buf, "{s: <15}", .{detail}) catch detail;
-    _ = draw.text(fb, VAL_X, y + 3, padded, .black, &font.regular);
+    _ = draw.textOpaque(fb, VAL_X, y + 3, padded, .black, .white, &font.regular);
 }
 
 fn renderStatus(fb: *eink.Framebuffer, m: Metrics) void {
@@ -248,9 +254,9 @@ fn renderStatus(fb: *eink.Framebuffer, m: Metrics) void {
 
     // Title bar.
     fb.fillRect(0, 0, fb.width, 34, .black);
-    _ = draw.text(fb, 8, 5, m.host, .white, &font.large);
+    _ = draw.textOpaque(fb, 8, 5, m.host, .white, .black, &font.large);
     const up_x = w - draw.textWidth(m.uptime, &font.bold) - 8;
-    _ = draw.text(fb, up_x, 9, m.uptime, .white, &font.bold);
+    _ = draw.textOpaque(fb, up_x, 9, m.uptime, .white, .black, &font.bold);
 
     var buf: [32]u8 = undefined;
     const cpu_pct = std.fmt.bufPrint(&buf, "{d:>3.0}%", .{m.cpu * 100}) catch "?";
@@ -271,13 +277,13 @@ fn renderStatus(fb: *eink.Framebuffer, m: Metrics) void {
         std.fmt.bufPrint(&tbuf, "TEMP  {d:.1} C    ", .{t}) catch "?"
     else
         "TEMP  n/a       ";
-    _ = draw.text(fb, 8, 172, temp_txt, .black, &font.bold);
+    _ = draw.textOpaque(fb, 8, 172, temp_txt, .black, .white, &font.bold);
 
     var lbuf: [64]u8 = undefined;
     const load_txt = std.fmt.bufPrint(&lbuf, "LOAD  {d:.2} {d:.2} {d:.2}    ", .{
         m.load.one, m.load.five, m.load.fifteen,
     }) catch "?";
-    _ = draw.text(fb, 8, 196, load_txt, .black, &font.bold);
+    _ = draw.textOpaque(fb, 8, 196, load_txt, .black, .white, &font.bold);
 }
 
 fn drawFooter(fb: *eink.Framebuffer, stats: eink.present.Stats) void {
@@ -287,7 +293,7 @@ fn drawFooter(fb: *eink.Framebuffer, stats: eink.present.Stats) void {
         stats.panelFps(),
         stats.bytes_sent,
     }) catch "";
-    _ = draw.text(fb, 8, @as(i32, @intCast(fb.height)) - 22, txt, .black, &font.regular);
+    _ = draw.textOpaque(fb, 8, @as(i32, @intCast(fb.height)) - 22, txt, .black, .white, &font.regular);
 }
 
 fn cmdStatus(gpa: std.mem.Allocator, a: Args) !void {

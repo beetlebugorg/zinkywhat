@@ -21,6 +21,16 @@ const Bus = busmod.Bus;
 
 pub const Accent = enum { black_only, red, yellow };
 
+/// Which waveform a partial flush runs.
+pub const RefreshMode = enum {
+    /// Cut-down mono waveform: fastest, ghosts, needs periodic full refreshes.
+    fast,
+    /// The vendor waveform, but scanned over only the changed band of rows.
+    /// Ghost-free like a full refresh, and costs roughly in proportion to the
+    /// band height rather than the whole panel.
+    quality,
+};
+
 pub const Variant = struct {
     controller: eeprom.Controller = .ssd1675,
     width: u16 = 400,
@@ -62,6 +72,12 @@ pub const Tuning = struct {
     /// Use the cut-down mono waveform for SSD1675 partial flushes. Ignored on
     /// panels with an accent colour, which have no fast waveform at all.
     use_fast_mono_lut: bool = true,
+    /// Use the RED plane as a previous-frame shadow so the controller drives
+    /// only pixels that actually changed. SSD1675 mono panels only.
+    use_differential_partial: bool = true,
+    /// Restrict the gate scan to the changed band. Cuts update time roughly in
+    /// proportion to band height. SSD1675 only.
+    restrict_gate_scan: bool = true,
 };
 
 pub const Options = struct {
@@ -71,6 +87,7 @@ pub const Options = struct {
     /// Skips EEPROM probing and uses this panel description instead.
     force: ?Variant = null,
     tuning: Tuning = .{},
+    refresh_mode: RefreshMode = .fast,
 };
 
 pub const FlushResult = struct {
@@ -93,8 +110,12 @@ pub const Display = struct {
     variant: Variant,
     info: ?eeprom.Info,
     tuning: Tuning,
+    refresh_mode: RefreshMode,
     rects: std.ArrayList(Rect),
     scratch: []u8,
+    /// What the glass is currently showing. Loaded into the RED plane so the
+    /// controller can pick a transition LUT per pixel (datasheet Table 6-4).
+    shadow: Framebuffer,
     /// The panel keeps its RAM and register state while awake. Staying awake
     /// is what lets a partial flush skip the 200 ms reset dance.
     awake: bool,
@@ -145,6 +166,9 @@ pub const Display = struct {
         const scratch = try allocator.alloc(u8, @as(usize, fb.stride) * fb.height);
         errdefer allocator.free(scratch);
 
+        var shadow = try Framebuffer.init(allocator, variant.width, variant.height);
+        errdefer shadow.deinit();
+
         return .{
             .allocator = allocator,
             .bus = bus,
@@ -152,8 +176,10 @@ pub const Display = struct {
             .variant = variant,
             .info = info,
             .tuning = opts.tuning,
+            .refresh_mode = opts.refresh_mode,
             .rects = .empty,
             .scratch = scratch,
+            .shadow = shadow,
             .awake = false,
             .lut_loaded = false,
             .active_lut = null,
@@ -163,6 +189,7 @@ pub const Display = struct {
     pub fn deinit(self: *Display) void {
         self.rects.deinit(self.allocator);
         self.allocator.free(self.scratch);
+        self.shadow.deinit();
         self.fb.deinit();
         self.bus.deinit();
     }
@@ -175,9 +202,21 @@ pub const Display = struct {
         };
     }
 
+    /// Whether the controller can be asked to diff frames itself. Needs the
+    /// RED plane free, so it is mono-only, and the host-uploaded LUT of the
+    /// SSD1675.
+    fn useDifferential(self: *const Display) bool {
+        return self.variant.controller == .ssd1675 and
+            !self.variant.hasAccent() and
+            self.refresh_mode == .fast and
+            self.tuning.use_differential_partial;
+    }
+
     /// The waveform the SSD1675 should be running for this kind of update.
     fn desiredLut(self: *const Display, fast: bool) *const ssd1675.Lut {
+        if (fast and self.useDifferential()) return &ssd1675.lut_differential_mono;
         const use_fast = fast and
+            self.refresh_mode == .fast and
             self.tuning.use_fast_mono_lut and
             !self.variant.hasAccent();
         if (use_fast) return &ssd1675.lut_fast_mono;
@@ -219,6 +258,12 @@ pub const Display = struct {
     }
 
 
+    /// Points the gate scan at `y0..y0+count-1`, or the whole panel.
+    fn setGateRange(self: *Display, y0: u16, count: u16) !void {
+        if (self.variant.controller != .ssd1675) return;
+        try ssd1675.setGateRange(&self.bus, y0, count);
+    }
+
     fn setWindow(self: *Display, rect: Rect) !void {
         switch (self.variant.controller) {
             .ssd1683 => try ssd1683.setWindow(&self.bus, rect),
@@ -258,13 +303,23 @@ pub const Display = struct {
     }
 
     /// Writes one rectangle of one plane into controller RAM.
-    fn writeRegion(self: *Display, rect: Rect, plane: fbuf.Plane, ram_cmd: u8) !usize {
+    fn writeRegionFrom(
+        self: *Display,
+        src: *const Framebuffer,
+        rect: Rect,
+        plane: fbuf.Plane,
+        ram_cmd: u8,
+    ) !usize {
         const n = rect.byteCount();
-        self.fb.packRegion(rect, plane, self.scratch[0..n]);
+        src.packRegion(rect, plane, self.scratch[0..n]);
         try self.setWindow(rect);
         try self.setCursor(rect.x0, rect.y0);
         try self.bus.cmd(ram_cmd, self.scratch[0..n]);
         return n;
+    }
+
+    fn writeRegion(self: *Display, rect: Rect, plane: fbuf.Plane, ram_cmd: u8) !usize {
+        return self.writeRegionFrom(&self.fb, rect, plane, ram_cmd);
     }
 
     /// Repaints the whole panel with the vendor waveform. Slow (seconds), but
@@ -274,6 +329,7 @@ pub const Display = struct {
         const t0 = sys.monotonicNs();
         try self.begin(false);
         try self.ensureLut(self.desiredLut(false));
+        try self.setGateRange(0, self.fb.height);
 
         const full = Rect{
             .x0 = 0,
@@ -288,6 +344,14 @@ pub const Display = struct {
 
         try self.activate(true);
         try self.bus.waitBusy(self.tuning.busy_timeout_ms);
+
+        if (self.useDifferential()) {
+            // A full refresh writes the accent plane as all-zero, so seed the
+            // RED plane with the frame just painted or the first diff would
+            // see every pixel as changed.
+            bytes += try self.writeRegionFrom(&self.fb, full, .black, ram.accent);
+        }
+        @memcpy(self.shadow.pixels, self.fb.pixels);
 
         self.fb.clearDirty();
         return .{
@@ -316,21 +380,37 @@ pub const Display = struct {
         const needs_lut = !self.lut_loaded;
 
         const ram = self.ramCommands();
+        const differential = self.useDifferential();
         var bytes: usize = 0;
         for (self.rects.items) |r| {
             bytes += try self.writeRegion(r, .black, ram.black);
-            // The accent plane only exists on tri-colour panels; skipping it on
-            // mono halves the bytes on the wire.
-            if (self.variant.hasAccent()) {
+            if (differential) {
+                // RED plane carries the previous frame, which is what lets the
+                // controller drive only the pixels that changed.
+                bytes += try self.writeRegionFrom(&self.shadow, r, .black, ram.accent);
+            } else if (self.variant.hasAccent()) {
                 bytes += try self.writeRegion(r, .accent, ram.accent);
             }
         }
 
-        // One activation for every region touched this frame.
+        // One activation for every region touched this frame, scanned over
+        // only the band of gates those regions occupy.
         const bb = Framebuffer.boundingBox(self.rects.items).?;
+        if (self.tuning.restrict_gate_scan) {
+            try self.setGateRange(bb.y0, bb.heightPx());
+        }
         try self.setWindow(bb);
         try self.activate(needs_lut);
         try self.bus.waitBusy(self.tuning.busy_timeout_ms);
+
+        if (differential) {
+            // Bring the RED plane up to date so the next diff sees "unchanged"
+            // for these pixels. Without this they would be re-driven forever.
+            for (self.rects.items) |r| {
+                bytes += try self.writeRegionFrom(&self.fb, r, .black, ram.accent);
+            }
+            @memcpy(self.shadow.pixels, self.fb.pixels);
+        }
 
         self.fb.clearDirty();
         return .{

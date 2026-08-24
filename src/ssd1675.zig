@@ -16,6 +16,7 @@ pub const cmd = struct {
     pub const DRIVER_CONTROL: u8 = 0x01;
     pub const GATE_VOLTAGE: u8 = 0x03;
     pub const SOURCE_VOLTAGE: u8 = 0x04;
+    pub const GATE_SCAN_START: u8 = 0x0F;
     pub const DEEP_SLEEP: u8 = 0x10;
     pub const DATA_MODE: u8 = 0x11;
     pub const SW_RESET: u8 = 0x12;
@@ -137,6 +138,44 @@ pub const lut_fast_mono: Lut = .{
     0x00, 0x00, 0x00, 0x00, 0x00,
 };
 
+/// True differential waveform for mono partial updates.
+///
+/// Datasheet Table 6-4 selects the LUT group from the (RED, B/W) RAM pair. On
+/// a mono panel the RED plane is otherwise unused, so loading it with the
+/// *previous* frame turns the four groups into transition classes:
+///
+///   LUT0  R=0 B/W=0   was black, still black  -> no drive
+///   LUT1  R=0 B/W=1   was black, now white    -> drive white (VSL)
+///   LUT2  R=1 B/W=0   was white, now black    -> drive black (VSH1)
+///   LUT3  R=1 B/W=1   was white, still white  -> no drive
+///
+/// (RAM(BW) holds 1 for white and 0 for black, per the 0x24 description.)
+///
+/// Two things follow. Unchanged pixels get no drive at all, so residue stops
+/// accumulating over successive updates. And both transition directions get
+/// equal drive time, so erasing to white is as complete as painting to black
+/// -- an asymmetry there leaves old glyphs showing faintly under new ones.
+pub const lut_differential_mono: Lut = .{
+    // LUT0 - unchanged black: idle.
+    0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000,
+    // LUT1 - black to white: step A at VSL.
+    0b10000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000,
+    // LUT2 - white to black: step B at VSH1.
+    0b00010000, 0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000,
+    // LUT3 - unchanged white: idle.
+    0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000,
+    // LUT4 - VCOM: held at DCVCOM.
+    0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000, 0b00000000,
+    // TP[A], TP[B], TP[C], TP[D], RP. Equal A/B so both directions complete.
+    0x0A, 0x0A, 0x00, 0x00, 0x04,
+    0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00,
+};
+
 pub const Accent = enum { black_only, red, red_high_temp, yellow };
 
 pub fn lutFor(accent: Accent) *const Lut {
@@ -211,6 +250,27 @@ fn borderByte(cfg: Config) u8 {
             .black_only => 0b00110001,
         },
     };
+}
+
+/// Restricts the gate scan to `count` rows starting at `y0`.
+///
+/// Gates outside the range are not driven at all, and e-paper is bistable, so
+/// those rows keep whatever they were showing. Because a waveform frame scans
+/// only the active gates, update time falls roughly in proportion to `count` --
+/// this is what makes a full-quality waveform affordable over a small band.
+///
+/// MUX is expressed as "last gate index", i.e. count - 1 (datasheet 8.1);
+/// Gate Scan Start is a 9-bit value (datasheet 8.2).
+pub fn setGateRange(bus: *Bus, y0: u16, count: u16) !void {
+    var mux: [3]u8 = undefined;
+    std.mem.writeInt(u16, mux[0..2], count - 1, .little);
+    mux[2] = 0x00;
+    try bus.cmd(cmd.DRIVER_CONTROL, &mux);
+
+    try bus.cmd(cmd.GATE_SCAN_START, &[_]u8{
+        @intCast(y0 & 0xFF),
+        @intCast((y0 >> 8) & 0x01),
+    });
 }
 
 /// Uploads a waveform table. Cheap enough (70 bytes) to switch per update:

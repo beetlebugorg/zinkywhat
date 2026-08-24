@@ -119,6 +119,53 @@ render path benchmark (600 frames, 400x300)
 traffic.** At the SSD1675's 488 kHz that is ~2 ms on the wire instead of
 ~246 ms per plane.
 
+## Erasing, and who does the diffing
+
+Two separate things have to be right for changing text to look clean.
+
+**The framebuffer has to be correct.** `draw.text` paints only the ink pixels
+of a glyph, so it cannot erase what it replaces -- and padding a string with
+spaces does not help, because a space has no set bits and draws nothing. Stale
+ink then survives *in the buffer*, where no amount of panel-side diffing can
+remove it: the diff would correctly conclude those pixels are meant to be
+black. `draw.textOpaque` paints the glyph cell background too. It costs
+nothing extra, because `setPixel` ignores writes that do not change a pixel,
+so unchanged background never dirties a cell.
+
+**The controller can do the pixel diff itself.** Datasheet Table 6-4 picks the
+LUT group from the (RED, B/W) RAM pair, and on a mono panel the RED plane is
+otherwise unused. Loading it with the previous frame turns the four groups
+into transition classes:
+
+| RED | B/W | meaning | LUT | drive |
+|---|---|---|---|---|
+| 0 | 0 | was black, still black | LUT0 | none |
+| 0 | 1 | was black, now white | LUT1 | white (VSL) |
+| 1 | 0 | was white, now black | LUT2 | black (VSH1) |
+| 1 | 1 | was white, still white | LUT3 | none |
+
+Unchanged pixels get no drive at all, so residue stops accumulating, and both
+transition directions get equal drive time. An asymmetry there is what leaves
+old glyphs faintly visible under new ones. After each update the RED plane is
+resynced to the frame just painted, otherwise those pixels would be re-driven
+on every subsequent update.
+
+Controlled by `Tuning.use_differential_partial` (SSD1675 mono only).
+
+## Refreshing only part of the panel
+
+`--waveform quality` runs the full vendor waveform but restricts the gate scan
+to the band of rows that changed, via MUX ratio (`0x01`) and Gate Scan Start
+(`0x0F`). Gates outside the band are not driven, and e-paper is bistable, so
+those rows keep their image. Update time falls roughly in proportion to band
+height, which makes a ghost-free waveform affordable over a few lines of text.
+
+Measured on the status demo, whose dirty band happens to span most of the
+panel: 5090 ms against 6890 ms for the whole screen. A tighter layout benefits
+far more. Note that only the *row* count matters -- narrowing the X window
+saves SPI traffic but not waveform time, since every source is driven on each
+scanned gate.
+
 ## Waveform opcodes
 
 Display Update Control 2 (`R22h`) values are taken from the datasheets, not
