@@ -1,0 +1,86 @@
+/* The kit colors of zinkywhat: the red of the Inky wHAT panel. */
+:root {
+  --accent: #b3261e;
+  --accent-strong: #7f1a15;
+  --accent-soft: #f4e1df;
+  --tok-kw: #b3261e;
+}
+:root {
+  --ifm-color-primary: var(--accent);
+  --ifm-color-primary-dark: var(--accent-strong);
+  --ifm-color-primary-darker: var(--accent-strong);
+  --ifm-color-primary-darkest: var(--accent-strong);
+  --ifm-color-primary-light: var(--accent);
+  --ifm-color-primary-lighter: var(--accent);
+  --ifm-color-primary-lightest: var(--accent);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --accent: #f28b82;
+    --accent-strong: #f8b9b3;
+    --accent-soft: #3a1f1d;
+    --tok-kw: #f28b82;
+  }
+}
+:root[data-theme="dark"] {
+  --accent: #f28b82;
+  --accent-strong: #f8b9b3;
+  --accent-soft: #3a1f1d;
+  --tok-kw: #f28b82;
+}
+
+/* The beetlebug site kit. bb.css has the header, the fonts, and the color
+   tokens. Docusaurus takes its page colors and fonts from the tokens. */
+:root {
+  --ifm-background-color: var(--bg);
+  --ifm-background-surface-color: var(--surface);
+  --ifm-font-color-base: var(--text);
+  --ifm-font-family-base: var(--sans);
+  --ifm-heading-font-family: var(--head);
+  --ifm-font-family-monospace: var(--mono);
+  --ifm-navbar-height: 61px;
+}
+
+/* The docs menu for a small screen, below the kit header. On a large
+   screen the bar is hidden, with the height of the kit header for the
+   table of contents. */
+.navbar.bb-docbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 61px;
+  padding: 0;
+  overflow: hidden;
+  visibility: hidden;
+  box-shadow: none;
+}
+.bb-docbar__toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 16px;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font: 600 15px/1 var(--head);
+  cursor: pointer;
+}
+.bb-docbar__toggle:hover { color: var(--text); }
+@media (max-width: 996px) {
+  .navbar.bb-docbar {
+    display: block;
+    position: sticky;
+    top: 61px;
+    z-index: 40;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    visibility: visible;
+    background: var(--bg);
+    border-bottom: 1px solid var(--line);
+  }
+  /* The open docs menu covers the kit header. */
+  .navbar.bb-docbar.navbar-sidebar--show { z-index: 60; }
+}
