@@ -29,6 +29,7 @@ const config = {
     [
       './kit/plugin.js',
       {
+        menu: {url: 'https://beetlebug.org/zinkywhat/', glyph: 'zw', name: 'zinkywhat', note: 'Inky wHAT driver'},
         glyph: 'zw',
         name: 'zinkywhat',
         links: [
