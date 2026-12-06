@@ -25,6 +25,22 @@ const config = {
     locales: ['en'],
   },
 
+  plugins: [
+    [
+      './kit/plugin.js',
+      {
+        glyph: 'zw',
+        name: 'zinkywhat',
+        links: [
+          {href: '/', label: 'Docs', keep: true},
+          {href: 'https://github.com/beetlebugorg/zinkywhat', label: 'GitHub'},
+        ],
+        sibs: [
+        ],
+      },
+    ],
+  ],
+
   presets: [
     [
       'classic',
@@ -36,6 +52,7 @@ const config = {
           editUrl: 'https://github.com/beetlebugorg/zinkywhat/tree/main/docs/',
         },
         blog: false,
+        theme: {customCss: './src/css/custom.css'},
       }),
     ],
   ],
